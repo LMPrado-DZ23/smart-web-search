@@ -196,3 +196,91 @@ class TestNativeBackend:
         results = be._parse_bing_html(html)
         assert len(results) == 1
         assert results[0]["snippet"] == ""
+
+    # ─── Baidu Engine Tests ────────────────────────────────────────────
+
+    def test_parse_baidu_html(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body>
+            <div class="c-container" id="1">
+                <h3 class="t"><a href="http://www.baidu.com/link?url=abc">Python asyncio 教程</a></h3>
+                <div class="c-abstract">学习 Python asyncio 的完整指南</div>
+            </div>
+            <div class="c-container" id="2">
+                <h3 class="t"><a href="http://www.baidu.com/link?url=def">异步编程入门</a></h3>
+                <div class="c-abstract">Python 异步编程从零开始</div>
+            </div>
+        </body></html>'''
+        results = be._parse_baidu_html(html)
+        assert len(results) == 2
+        assert results[0]["title"] == "Python asyncio 教程"
+        assert "baidu.com/link" in results[0]["url"]
+        assert results[0]["snippet"] == "学习 Python asyncio 的完整指南"
+
+    def test_parse_baidu_html_ads_filtered(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body>
+            <div class="c-container" id="1">
+                <h3 class="t"><a href="http://www.baidu.com/link?url=abc">Organic Result</a></h3>
+                <div class="c-abstract">Good content</div>
+            </div>
+            <div class="ec_wise_ad" data-tuiguang="1">
+                <h3><a href="http://ad.com">Ad Title</a></h3>
+                <span>广告</span>
+            </div>
+            <div class="c-container" id="3" cmatchid="12345">
+                <h3><a href="http://www.baidu.com/link?url=ad2">Sponsored</a></h3>
+            </div>
+        </body></html>'''
+        results = be._parse_baidu_html(html)
+        assert len(results) == 1
+        assert results[0]["title"] == "Organic Result"
+
+    def test_parse_baidu_html_empty(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        results = be._parse_baidu_html("<html><body></body></html>")
+        assert results == []
+
+    def test_detect_language_english(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert be._detect_language("Python asyncio tutorial") == "english"
+
+    def test_detect_language_chinese(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert be._detect_language("Python asyncio 教程") == "chinese"
+
+    def test_detect_language_mixed_short(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert be._detect_language("Python 教程") == "chinese"  # 2/9 = 0.22 > 0.15
+
+    def test_detect_language_japanese_excluded(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert be._detect_language("Python チュートリアル") == "english"
+
+    def test_build_failover_chain_auto_english(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="auto")
+        chain = be._build_failover_chain("Python asyncio")
+        assert chain[0][0] == "bing_intl"
+        assert chain[1][0] == "baidu"
+
+    def test_build_failover_chain_auto_chinese(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="auto")
+        chain = be._build_failover_chain("Python 教程")
+        assert chain[0][0] == "baidu"
+        assert chain[1][0] == "bing_cn"
+
+    def test_build_failover_chain_specific_bing(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="bing")
+        chain = be._build_failover_chain("anything")
+        assert len(chain) == 1
+        assert chain[0][0] == "bing_intl"

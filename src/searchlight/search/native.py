@@ -118,7 +118,7 @@ class NativeBackend(SearchBackend):
             except ValueError:
                 pass
         ratio = cjk_count / max(len(query), 1)
-        return "chinese" if ratio > 0.15 else "english"
+        return "chinese" if ratio > 0.10 else "english"
 
     def _to_search_results(self, raw: list[dict], engine: str) -> list[SearchResult]:
         return [
@@ -190,7 +190,85 @@ class NativeBackend(SearchBackend):
             })
         return results
 
-    # ─── Baidu Engine (placeholder — implemented in Task 3) ──────
+    # ─── Baidu Engine ──────────────────────────
+
+    async def _ensure_baidu_session(self):
+        """Visit baidu.com to get session cookies."""
+        if self._baidu_cookies is not None:
+            return
+        client = await self._get_client()
+        await client.get("https://www.baidu.com/")
+        self._baidu_cookies = client.cookies
 
     async def _search_baidu(self, query, max_results) -> list[dict]:
-        raise NotImplementedError("Baidu engine — implemented in Task 3")
+        """Direct Baidu search with session cookies + ad filtering."""
+        await self._ensure_baidu_session()
+        client = await self._get_client()
+        response = await client.get(
+            "https://www.baidu.com/s",
+            params={"wd": query, "ie": "utf-8", "rn": max_results},
+            headers={"Accept-Language": "zh-CN,zh;q=0.9"},
+        )
+        if response.status_code == 429:
+            raise Exception("Rate limited (429)")
+        if len(response.text) < 5000:
+            self._baidu_cookies = None
+            raise Exception(f"Baidu truncated response ({len(response.text)}B)")
+        return self._parse_baidu_html(response.text)
+
+    def _parse_baidu_html(self, html: str) -> list[dict]:
+        """Parse Baidu SERP HTML with ad filtering."""
+        from lxml import html as lxml_html
+        tree = lxml_html.fromstring(html)
+        results = []
+
+        containers = tree.xpath('//div[contains(@class,"c-container")]')
+        for el in containers:
+            if self._is_baidu_ad(el):
+                continue
+            title_el = el.xpath('.//h3/a')
+            if not title_el:
+                continue
+
+            snippet = ""
+            for selector in [
+                './/div[contains(@class,"c-abstract")]',
+                './/span[contains(@class,"content-right")]',
+                './/div[contains(@class,"c-span-last")]//span',
+            ]:
+                snippet_el = el.xpath(selector)
+                if snippet_el:
+                    snippet = snippet_el[0].text_content().strip()
+                    if snippet:
+                        break
+
+            results.append({
+                "title": title_el[0].text_content().strip(),
+                "url": title_el[0].get("href", ""),
+                "snippet": snippet,
+            })
+        return results
+
+    def _is_baidu_ad(self, element) -> bool:
+        """4-layer ad detection. Order: attribute → CSS class → redirect domain → text marker."""
+        # Layer 1: Attribute markers (most reliable)
+        if element.get("cmatchid") or element.get("data-tuiguang"):
+            return True
+
+        # Layer 2: CSS class markers
+        classes = element.get("class", "")
+        if any(cls in classes for cls in ["ec_wise_ad", "ec_youxuan", "ec_bdtb"]):
+            return True
+
+        # Layer 3: Redirect domain
+        for href in element.xpath('.//a/@href'):
+            if "simba.taobao.com" in href or "pos.baidu.com" in href:
+                return True
+
+        # Layer 4: Text marker (direct child text only — avoids false positives on organic snippets)
+        for child in element:
+            child_text = child.text or ""
+            if "广告" in child_text or "商业推广" in child_text:
+                return True
+
+        return False
