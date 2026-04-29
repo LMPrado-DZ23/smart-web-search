@@ -246,11 +246,17 @@ class NativeBackend(SearchBackend):
             if not title_el:
                 continue
 
+            # URL: prefer mu attribute (real URL) over href (redirect)
+            url = el.get("mu", "") or title_el[0].get("href", "")
+            if url.startswith("http://nourl."):
+                url = title_el[0].get("href", "")
+
             snippet = ""
             for selector in [
-                './/div[contains(@class,"c-abstract")]',
+                './/div[contains(@class,"cos-row")]',       # Modern Baidu (2025+)
+                './/div[contains(@class,"content-gap")]',   # Alternative modern
+                './/div[contains(@class,"c-abstract")]',    # Legacy Baidu
                 './/span[contains(@class,"content-right")]',
-                './/div[contains(@class,"c-span-last")]//span',
             ]:
                 snippet_el = el.xpath(selector)
                 if snippet_el:
@@ -260,7 +266,7 @@ class NativeBackend(SearchBackend):
 
             results.append({
                 "title": title_el[0].text_content().strip(),
-                "url": title_el[0].get("href", ""),
+                "url": url,
                 "snippet": snippet,
             })
         return results
