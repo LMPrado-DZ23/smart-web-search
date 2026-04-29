@@ -42,9 +42,9 @@ class TestDDGSBackend:
         assert len(chain[: be.MAX_FAILOVER_ATTEMPTS]) == be.MAX_FAILOVER_ATTEMPTS
 
     def test_timeout_constants(self):
-        assert DDGSBackend.SINGLE_BACKEND_TIMEOUT == 15
-        assert DDGSBackend.MAX_FAILOVER_ATTEMPTS == 3
-        assert DDGSBackend.TOTAL_TIMEOUT == 30
+        assert DDGSBackend.SINGLE_BACKEND_TIMEOUT == 10
+        assert DDGSBackend.MAX_FAILOVER_ATTEMPTS == 2
+        assert DDGSBackend.TOTAL_TIMEOUT == 15
 
     @pytest.mark.asyncio
     async def test_search_returns_results(self):
