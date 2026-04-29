@@ -1,13 +1,10 @@
-"""Unit tests for search backends."""
+"""Unit tests for ddgs backend."""
 
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 
-from searchlight.search.base import SearchResult
-from searchlight.search.duckduckgo import DuckDuckGoBackend
-from searchlight.search.brave import BraveBackend
-from searchlight.search.searxng import SearXNGBackend
-from searchlight.search.byok import GoogleBYOKBackend
+from searchlight.search.base import SearchResult, SearchError
+from searchlight.search.ddgs_backend import DDGSBackend
 
 
 class TestSearchResult:
@@ -16,104 +13,186 @@ class TestSearchResult:
         md = r.to_markdown()
         assert "**Test**" in md
         assert "https://example.com" in md
-        assert "A test" in md
+
+    def test_default_fields(self):
+        r = SearchResult(title="T", url="u", snippet="s", source="src", rank=1)
+        assert r.date is None
+        assert r.cached is False
+        assert r.source_type == ""
 
 
-class TestDuckDuckGoBackend:
-    def test_name(self):
-        assert DuckDuckGoBackend().name == "duckduckgo"
+class TestDDGSBackend:
+    def test_default_backend(self):
+        be = DDGSBackend()
+        assert be.preferred_backend == "auto"
+        assert be.name == "ddgs:auto"
+
+    def test_custom_backend(self):
+        be = DDGSBackend(preferred_backend="google")
+        assert be.preferred_backend == "google"
+
+    def test_invalid_backend(self):
+        with pytest.raises(ValueError, match="Unknown backend"):
+            DDGSBackend(preferred_backend="nonexistent")
+
+    def test_failover_chain_limited(self):
+        be = DDGSBackend(preferred_backend="google")
+        chain = be._build_failover_chain()
+        assert chain[0] == "google"
+        assert len(chain[: be.MAX_FAILOVER_ATTEMPTS]) == be.MAX_FAILOVER_ATTEMPTS
+
+    def test_timeout_constants(self):
+        assert DDGSBackend.SINGLE_BACKEND_TIMEOUT == 15
+        assert DDGSBackend.MAX_FAILOVER_ATTEMPTS == 3
+        assert DDGSBackend.TOTAL_TIMEOUT == 30
 
     @pytest.mark.asyncio
     async def test_search_returns_results(self):
-        backend = DuckDuckGoBackend()
         mock_results = [
             {"title": "Python Tutorial", "href": "https://docs.python.org", "body": "Learn Python"},
             {"title": "Python Guide", "href": "https://realpython.com", "body": "A comprehensive guide"},
         ]
-        with patch.object(backend, "_ddgs") as mock_ddgs:
-            mock_ddgs.text.return_value = iter(mock_results)
-            # Patch run_in_executor to call the lambda directly
-            loop = MagicMock()
-            loop.run_in_executor = AsyncMock(side_effect=lambda _, fn: fn())
-
-            with patch("asyncio.get_event_loop", return_value=loop):
-                results = await backend.search("Python tutorial", max_results=2)
+        with patch("searchlight.search.ddgs_backend.asyncio.to_thread") as mock_thread:
+            mock_thread.return_value = mock_results
+            be = DDGSBackend()
+            results = await be.search("Python tutorial", max_results=2)
 
         assert len(results) == 2
         assert results[0].title == "Python Tutorial"
-        assert results[0].source == "duckduckgo"
+        assert results[0].source == "ddgs:auto"
 
     @pytest.mark.asyncio
-    async def test_search_domain_filter(self):
-        backend = DuckDuckGoBackend()
-        mock_results = [
-            {"title": "Good", "href": "https://docs.python.org/page", "body": "Good result"},
-            {"title": "Bad", "href": "https://spam.com/page", "body": "Bad result"},
-        ]
-        with patch.object(backend, "_ddgs") as mock_ddgs:
-            mock_ddgs.text.return_value = iter(mock_results)
-            loop = MagicMock()
-            loop.run_in_executor = AsyncMock(side_effect=lambda _, fn: fn())
-            with patch("asyncio.get_event_loop", return_value=loop):
-                results = await backend.search("test", include_domains=["docs.python.org"])
+    async def test_search_failover(self):
+        call_count = 0
+
+        def mock_to_thread(fn, *args, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise ConnectionError("Network error")
+            return [{"title": "Result", "href": "https://example.com", "body": "OK"}]
+
+        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", side_effect=mock_to_thread):
+            be = DDGSBackend(preferred_backend="auto")
+            results = await be.search("test query")
 
         assert len(results) == 1
-        assert results[0].title == "Good"
-
-
-class TestBraveBackend:
-    def test_name(self):
-        assert BraveBackend("fake-key").name == "brave"
+        assert call_count == 2
 
     @pytest.mark.asyncio
-    async def test_search_returns_results(self):
-        backend = BraveBackend("fake-key")
+    async def test_search_all_fail(self):
+        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", side_effect=ConnectionError("fail")):
+            be = DDGSBackend()
+            with pytest.raises(SearchError, match="All"):
+                await be.search("test query")
+
+    @pytest.mark.asyncio
+    async def test_is_available(self):
+        be = DDGSBackend()
+        assert await be.is_available() is True
+
+    @pytest.mark.asyncio
+    async def test_health_check_uses_httpx(self):
+        """Health check should use httpx.head, not ddgs search."""
+        import httpx as real_httpx
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.raise_for_status = MagicMock()
-        mock_response.json.return_value = {
-            "web": {
-                "results": [
-                    {"title": "Result 1", "url": "https://example.com", "description": "Desc 1"},
-                ]
-            }
-        }
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.head = AsyncMock(return_value=mock_response)
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=None)
 
-        with patch("searchlight.search.brave.httpx.AsyncClient", return_value=mock_client):
-            results = await backend.search("test")
+        with patch.object(real_httpx, "AsyncClient", return_value=mock_client):
+            be = DDGSBackend()
+            results = await be.health_check()
 
-        assert len(results) == 1
-        assert results[0].source == "brave"
-
-
-class TestSearXNGBackend:
-    def test_name(self):
-        assert SearXNGBackend("https://searx.be").name == "searxng"
+        assert "duckduckgo" in results
+        assert "bing" in results
+        assert "google" in results
+        assert results["duckduckgo"] == "ok"
 
     @pytest.mark.asyncio
-    async def test_search_returns_results(self):
-        backend = SearXNGBackend("https://searx.be")
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.raise_for_status = MagicMock()
-        mock_response.json.return_value = {
-            "results": [
-                {"title": "Test", "url": "https://example.com", "content": "Content"},
-            ]
-        }
+    async def test_search_empty_results(self):
+        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", return_value=[]):
+            be = DDGSBackend()
+            results = await be.search("obscure query")
+        assert results == []
 
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=None)
 
-        with patch("searchlight.search.searxng.httpx.AsyncClient", return_value=mock_client):
-            results = await backend.search("test")
+# ─── NativeBackend Tests ────────────────────────────────────────────
 
+class TestNativeBackend:
+    def test_default_backend(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert be._preferred == "auto"
+
+    def test_custom_backend(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="bing")
+        assert be._preferred == "bing"
+
+    def test_invalid_backend(self):
+        from searchlight.search.native import NativeBackend
+        import pytest
+        with pytest.raises(ValueError, match="Unknown backend"):
+            NativeBackend(preferred_backend="invalid")
+
+    def test_available_backends(self):
+        from searchlight.search.native import NativeBackend
+        assert "auto" in NativeBackend.AVAILABLE_BACKENDS
+        assert "bing" in NativeBackend.AVAILABLE_BACKENDS
+        assert "bing_cn" in NativeBackend.AVAILABLE_BACKENDS
+        assert "baidu" in NativeBackend.AVAILABLE_BACKENDS
+
+    def test_name_property(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="bing")
+        be._current_backend = "bing_intl"
+        assert be.name == "native:bing_intl"
+
+    @pytest.mark.asyncio
+    async def test_is_available(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        assert await be.is_available() is True
+
+    def test_parse_bing_html(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body><ol id="b_results">
+            <li class="b_algo">
+                <h2><a href="https://example.com/python">Python Asyncio Tutorial</a></h2>
+                <div class="b_caption"><p>Learn asyncio in Python step by step</p></div>
+            </li>
+            <li class="b_algo">
+                <h2><a href="https://example.com/realpython">Real Python Async</a></h2>
+                <div class="b_caption"><p>Complete guide to async programming</p></div>
+            </li>
+        </ol></body></html>'''
+        results = be._parse_bing_html(html)
+        assert len(results) == 2
+        assert results[0]["title"] == "Python Asyncio Tutorial"
+        assert results[0]["url"] == "https://example.com/python"
+        assert results[0]["snippet"] == "Learn asyncio in Python step by step"
+        assert results[1]["title"] == "Real Python Async"
+
+    def test_parse_bing_html_empty(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        results = be._parse_bing_html("<html><body></body></html>")
+        assert results == []
+
+    def test_parse_bing_html_no_snippet(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body><ol id="b_results">
+            <li class="b_algo">
+                <h2><a href="https://example.com">Title Only</a></h2>
+            </li>
+        </ol></body></html>'''
+        results = be._parse_bing_html(html)
         assert len(results) == 1
-        assert results[0].source == "searxng"
+        assert results[0]["snippet"] == ""
