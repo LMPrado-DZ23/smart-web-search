@@ -173,6 +173,22 @@ class NativeBackend(SearchBackend):
             raise Exception("Rate limited (429)")
         return self._parse_bing_html(response.text)
 
+    def _resolve_bing_url(self, url: str) -> str:
+        """Extract actual URL from Bing redirect URL (bing.com/ck/a?...&u=base64)."""
+        if "bing.com/ck/" not in url:
+            return url
+        import base64
+        import re
+        match = re.search(r'[&?]u=([a-z]\d)([a-zA-Z0-9+/=_-]+)', url)
+        if match:
+            try:
+                actual = base64.b64decode(match.group(2) + '==').decode('utf-8')
+                if actual.startswith('http'):
+                    return actual
+            except Exception:
+                pass
+        return url
+
     def _parse_bing_html(self, html: str) -> list[dict]:
         from lxml import html as lxml_html
         tree = lxml_html.fromstring(html)
@@ -185,7 +201,7 @@ class NativeBackend(SearchBackend):
             snippet_el = el.xpath('.//div[contains(@class,"b_caption")]/p')
             results.append({
                 "title": title_el[0].text_content().strip(),
-                "url": title_el[0].get("href", ""),
+                "url": self._resolve_bing_url(title_el[0].get("href", "")),
                 "snippet": snippet_el[0].text_content().strip() if snippet_el else "",
             })
         return results

@@ -539,7 +539,7 @@ async def search_config(action: str, backend: str | None = None) -> str:
         return (
             f"## Searchlight v3.0\n\n"
             f"- **Native Backend**: {native._preferred} (primary)\n"
-            f"- **DDGS Backend**: {ddgs._preferred} (fallback)\n"
+            f"- **DDGS Backend**: {ddgs._current_backend} (fallback)\n"
             f"- **Max content**: {cfg.max_content_length:,} chars\n\n"
             f"### Cache\n"
             f"- Entries: {cache_stats['entries']}\n"
