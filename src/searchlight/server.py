@@ -1,43 +1,94 @@
-"""FastMCP Server for Searchlight — web search MCP tools."""
+"""FastMCP Server for Searchlight v2.1 — web search MCP tools powered by ddgs."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Any, Optional
+from urllib.parse import urlparse
 
 from fastmcp import FastMCP
 
 from searchlight.cache.sqlite import SearchCache
 from searchlight.config import load_config, SearchlightConfig
-from searchlight.processing.filter import filter_results
+from searchlight.processing.filter import filter_results, deduplicate
 from searchlight.processing.truncator import truncate_content
 from searchlight.reader.fetcher import fetch_page, is_valid_url
 from searchlight.reader.extractor import extract_content
-from searchlight.search.base import SearchBackend, SearchResult
-from searchlight.search.brave import BraveBackend
-from searchlight.search.byok import GoogleBYOKBackend
-from searchlight.search.duckduckgo import DuckDuckGoBackend
-from searchlight.search.searxng import SearXNGBackend
-from searchlight.security.sanitizer import sanitize_query, detect_secrets
-from searchlight.utils.health import check_all_backends
+from searchlight.search.base import SearchError, SearchResult
+from searchlight.search.ddgs_backend import DDGSBackend
+from searchlight.security.sanitizer import sanitize_query
 from searchlight.utils.logger import setup_logging
 
 logger = logging.getLogger("searchlight")
 
-mcp = FastMCP("searchlight", instructions="Free web search for AI coding tools. Use web_search to find information, web_read to read page content.")
+mcp = FastMCP(
+    "searchlight",
+    instructions="Free web search for AI coding tools. Use web_search to find information, web_read to read page content.",
+)
 
-# Global state
+# ─── Global State ───────────────────────────────────────────────────────────
+
 _config: Optional[SearchlightConfig] = None
-_backends: list[SearchBackend] = []
+_backend: Optional[DDGSBackend] = None
 _cache: Optional[SearchCache] = None
+
+
+@dataclass
+class SearchStats:
+    """In-memory search statistics for observability."""
+
+    total_searches: int = 0
+    cache_hits: int = 0
+    errors: int = 0
+    ssl_fallbacks: int = 0
+    backend_usage: dict[str, int] = field(default_factory=dict)
+    total_latency_ms: int = 0
+
+    def record(self, backend: str, latency_ms: int, cache_hit: bool = False, error: bool = False):
+        self.total_searches += 1
+        if cache_hit:
+            self.cache_hits += 1
+        if error:
+            self.errors += 1
+        self.backend_usage[backend] = self.backend_usage.get(backend, 0) + 1
+        self.total_latency_ms += latency_ms
+
+    @property
+    def avg_latency_ms(self) -> float:
+        return self.total_latency_ms / max(self.total_searches, 1)
+
+    @property
+    def cache_hit_rate(self) -> str:
+        return f"{self.cache_hits / max(self.total_searches, 1):.0%}"
+
+    def get_fastest_backend(self) -> str:
+        """Return the most-used backend name (proxy for most successful/fastest)."""
+        if not self.backend_usage:
+            return "auto"
+        return max(self.backend_usage, key=self.backend_usage.get)
+
+
+_stats = SearchStats()
 
 
 def _get_config() -> SearchlightConfig:
     global _config
     if _config is None:
         _config = load_config()
+        if _config.verbose:
+            setup_logging("DEBUG")
     return _config
+
+
+def _get_backend() -> DDGSBackend:
+    global _backend
+    if _backend is None:
+        cfg = _get_config()
+        _backend = DDGSBackend(preferred_backend=cfg.backend)
+    return _backend
 
 
 def _get_cache() -> SearchCache:
@@ -45,187 +96,259 @@ def _get_cache() -> SearchCache:
     if _cache is None:
         cfg = _get_config()
         _cache = SearchCache(
-            db_path=cfg.cache.db_path,
-            ttl_hours=cfg.cache.ttl_hours,
-            max_size_mb=cfg.cache.max_size_mb,
+            db_path=cfg.cache_db_path,
+            ttl_hours=cfg.cache_ttl_hours,
+            max_size_mb=cfg.cache_max_size_mb,
         )
     return _cache
 
 
-def _get_backends() -> list[SearchBackend]:
-    global _backends
-    if not _backends:
-        cfg = _get_config()
-        for bc in cfg.backends:
-            if not bc.enabled:
-                continue
-            if bc.name == "duckduckgo":
-                _backends.append(DuckDuckGoBackend())
-            elif bc.name == "brave" and bc.api_key:
-                _backends.append(BraveBackend(bc.api_key))
-            elif bc.name == "searxng" and bc.url:
-                _backends.append(SearXNGBackend(bc.url))
-            elif bc.name == "byok" and bc.api_key:
-                _backends.append(GoogleBYOKBackend(
-                    api_key=bc.api_key,
-                    cx=getattr(bc, "provider_extra", ""),
-                ))
-        # Ensure at least DDG is available
-        if not _backends:
-            _backends.append(DuckDuckGoBackend())
-        # Sort by priority
-        _backends.sort(key=lambda b: next(
-            (bc.priority for bc in cfg.backends if bc.name == b.name), 99
-        ))
-    return _backends
+# ─── Source Classification (R5) ─────────────────────────────────────────────
 
 
-def _results_to_markdown(query: str, results: list[SearchResult], elapsed_ms: int, backend_name: str) -> str:
+def _classify_source(url: str) -> str:
+    """Classify a URL by source type."""
+    u = url.lower()
+    if "github.com" in u:
+        return "GitHub"
+    if "youtube.com" in u:
+        return "Video"
+    if "stackoverflow.com" in u:
+        return "Q&A"
+    if any(d in u for d in ["docs.python.org", "docs.djangoproject.com", "docs.rs"]):
+        return "Official"
+    if any(d in u for d in ["docs.", "documentation", "readthedocs", "mdn.mozilla.org"]):
+        return "Docs"
+    if any(d in u for d in ["medium.com", "blog.", "dev.to", "towardsdatascience"]):
+        return "Blog"
+    return "Web"
+
+
+def _extract_domain(url: str) -> str:
+    try:
+        return urlparse(url).netloc.replace("www.", "")
+    except Exception:
+        return url
+
+
+# ─── Output Formatting (R6 — Compact Markdown) ──────────────────────────────
+
+
+def _results_to_markdown(
+    query: str,
+    results: list[SearchResult],
+    elapsed_ms: int,
+    backend_name: str,
+    cache_status: str = "MISS",
+) -> str:
     if not results:
-        return f"## No Results\n\nNo results found for \"{query}\".\n\n*Search completed in {elapsed_ms}ms via {backend_name}*"
+        return f'## No Results: "{query}"\n> via {backend_name} ({elapsed_ms}ms, cache:{cache_status})'
 
-    lines = [f"## Search Results for \"{query}\"\n"]
+    lines = [
+        f'## "{query}" — {len(results)} results via {backend_name} ({elapsed_ms}ms, cache:{cache_status})\n'
+    ]
+
     for r in results:
-        lines.append(f"{r.rank}. **{r.title}**\n   {r.url}\n   {r.snippet}\n")
-    lines.append(f"---\n*Found {len(results)} results in {elapsed_ms}ms via {backend_name}*")
+        type_tag = f" [{r.source_type}]" if r.source_type and r.source_type != "Web" else ""
+        date_tag = f" ({r.date})" if r.date else ""
+        domain = _extract_domain(r.url)
+        lines.append(f"{r.rank}. **{r.title}**{type_tag}{date_tag} — {domain}")
+        lines.append(f"   {r.url}")
+        lines.append(f"   {r.snippet}\n")
+
     return "\n".join(lines)
 
 
-def _error_markdown(query: str, tried: list[str], error: str) -> str:
+def _read_to_markdown(data: dict, max_length: int = 10000, cache_status: str = "MISS") -> str:
+    """Render cached read data to Markdown."""
+    content = truncate_content(data["text"], max_length)
+    quality = data.get("quality_score", 0)
+    quality_label = f"{quality:.0%}" if quality > 0 else "N/A"
     return (
-        f"## Search Failed\n\n"
-        f"All search backends failed for query \"{query}\".\n"
-        f"Backends tried: {', '.join(tried)}.\n"
-        f"Last error: {error}\n\n"
-        f"**Suggestions:** Try again later, configure an API key via environment variables, or check your network."
+        f"## {data['title']}\n\n"
+        f"> URL: {data['url']} | Method: {data['method']} | Quality: {quality_label} | cache:{cache_status}\n\n"
+        f"{content}"
     )
+
+
+# ─── Error Formatting (R7 — Smart Suggestions) ──────────────────────────────
+
+
+def _error_markdown(error: Exception, context: dict) -> str:
+    error_type = type(error).__name__
+    error_msg = str(error)
+
+    suggestions = []
+    fastest = _stats.get_fastest_backend()
+    if isinstance(error, SearchError) and error.tried_backends:
+        tried = ", ".join(error.tried_backends)
+        suggestions.append(f"**Tried**: {tried}")
+        suggestions.append("- Try a simpler, shorter query")
+        suggestions.append(f"- Try: `search_config(action='set_backend', backend='{fastest}')` to use fastest backend")
+        suggestions.append("- Try: `search_config(action='health_check')` to diagnose connectivity")
+        suggestions.append("- Wait a moment and retry — rate limiting may be temporary")
+    elif isinstance(error, TimeoutError) or "timeout" in error_msg.lower():
+        suggestions.append("- The request took too long")
+        suggestions.append("- Try `web_search` instead of `web_search_and_read` for faster results")
+        suggestions.append("- Try: `search_config(action='set_backend', backend='bing')` to switch backend")
+    else:
+        suggestions.append("- Try a different query or simplify your search terms")
+        suggestions.append("- Try: `search_config(action='health_check')` to diagnose")
+
+    return (
+        f"## Error\n\n"
+        f"**Type**: {error_type}\n"
+        f"**Message**: {error_msg}\n\n"
+        f"**Suggestions**:\n"
+        + "\n".join(suggestions)
+    )
+
+
+# ─── Search Helper ───────────────────────────────────────────────────────────
 
 
 async def _search_with_fallback(
     query: str,
     max_results: int = 10,
-    language: Optional[str] = None,
     time_range: Optional[str] = None,
-    include_domains: Optional[list[str]] = None,
-    exclude_domains: Optional[list[str]] = None,
+    backend_override: Optional[str] = None,
 ) -> tuple[list[SearchResult], str, int]:
-    """Try backends in priority order with fallback. Returns (results, backend_name, elapsed_ms)."""
-    backends = _get_backends()
-    tried = []
-    last_error = ""
+    """Search using DDGSBackend. Returns (results, backend_name, elapsed_ms)."""
+    be = _get_backend()
+    if backend_override:
+        be = DDGSBackend(preferred_backend=backend_override)
 
-    for backend in backends:
-        try:
-            start = time.monotonic()
-            results = await backend.search(
-                query=query,
-                max_results=max_results,
-                language=language,
-                time_range=time_range,
-                include_domains=include_domains,
-                exclude_domains=exclude_domains,
-            )
-            elapsed = int((time.monotonic() - start) * 1000)
-            if results:
-                return results, backend.name, elapsed
-            # Empty results is valid — no fallback needed
-            return [], backend.name, elapsed
-        except Exception as e:
-            tried.append(f"{backend.name} ({str(e)[:50]})")
-            last_error = str(e)
-            logger.warning(f"Backend {backend.name} failed: {e}")
-            continue
+    start = time.monotonic()
+    results = await be.search(query=query, max_results=max_results, time_range=time_range)
+    elapsed = int((time.monotonic() - start) * 1000)
+    return results, be.name, elapsed
 
-    # All backends failed
-    elapsed = int((time.monotonic() - start) * 1000) if 'start' in dir() else 0
-    raise RuntimeError(_error_markdown(query, tried, last_error))
+
+# ─── MCP Tools ───────────────────────────────────────────────────────────────
 
 
 @mcp.tool()
 async def web_search(
     query: str,
     max_results: int = 10,
-    language: Optional[str] = None,
-    time_range: Optional[str] = None,
-    include_domains: Optional[list[str]] = None,
-    exclude_domains: Optional[list[str]] = None,
+    language: str | None = None,
+    time_range: str | None = None,
+    backend: str | None = None,
 ) -> str:
-    """Search the web and return results as Markdown.
+    """Search the web using multiple backends (auto/bing/duckduckgo/brave/google/yandex/yahoo).
+
+    Use for: finding documentation, error solutions, current information, comparisons.
+    Returns: Markdown-formatted results with titles, URLs, and snippets.
 
     Args:
-        query: Search query string
-        max_results: Maximum number of results (default 10)
-        language: Filter by language code (zh, en, ja, etc.)
-        time_range: Filter by time (day, week, month, year)
-        include_domains: Only include results from these domains
-        exclude_domains: Exclude results from these domains
+        query: Search terms (max 500 chars). Be specific for better results.
+        max_results: Number of results (1-20, default 10).
+        language: Language code (zh, en, ja, etc.).
+        time_range: Filter by recency: "day", "week", "month", "year".
+        backend: Override backend for this search (auto/bing/duckduckgo/brave/google/yandex/yahoo).
     """
     try:
         # Sanitize query
-        cfg = _get_config()
-        if cfg.security.sanitize_queries:
-            secrets = detect_secrets(query)
-            if secrets:
-                logger.warning(f"Detected potential secrets in query: {secrets}")
-            query = sanitize_query(query)
+        query, was_truncated = sanitize_query(query)
 
-        # Check cache first
-        if cfg.cache.enabled:
-            cache = _get_cache()
-            cache_key = SearchCache._make_key(
-                "search",
-                query=query,
-                max_results=max_results,
-                language=language,
-                time_range=time_range,
-                include_domains=include_domains,
-                exclude_domains=exclude_domains,
-            )
-            cached = await cache.get(cache_key)
-            if cached:
-                return cached
-
-        results, backend_name, elapsed_ms = await _search_with_fallback(
+        # Check cache (now returns dict or None)
+        cache = _get_cache()
+        cache_key = SearchCache._make_key(
+            "search",
             query=query,
             max_results=max_results,
             language=language,
             time_range=time_range,
-            include_domains=include_domains,
-            exclude_domains=exclude_domains,
+            backend=backend or _get_config().backend,
         )
-        md = _results_to_markdown(query, results, elapsed_ms, backend_name)
+        cached = await cache.get(cache_key, "search", time_range=time_range)
+        if cached:
+            results = [SearchResult(**r) for r in cached["results"]]
+            md = _results_to_markdown(query, results, cached["elapsed_ms"], cached["backend"], cache_status="HIT")
+            _stats.record(cached["backend"], cached["elapsed_ms"], cache_hit=True)
+            if was_truncated:
+                md += "\n\n> Warning: query was truncated to 500 characters"
+            return md
 
-        # Filter spam if enabled
-        if cfg.processing.filter_spam:
-            filtered = filter_results(results, cfg.security.blocked_domains)
-            md = _results_to_markdown(query, filtered, elapsed_ms, backend_name)
+        # Search
+        results, backend_name, elapsed_ms = await _search_with_fallback(
+            query=query,
+            max_results=max_results,
+            time_range=time_range,
+            backend_override=backend,
+        )
 
-        # Store in cache
-        if cfg.cache.enabled:
-            await cache.set(cache_key, md)
+        # Classify source types
+        for r in results:
+            r.source_type = _classify_source(r.url)
+
+        # Post-process: filter + deduplicate
+        results = deduplicate(results)
+        results = filter_results(results)
+
+        # Re-rank after dedup/filter
+        for i, r in enumerate(results):
+            r.rank = i + 1
+
+        md = _results_to_markdown(query, results, elapsed_ms, backend_name, cache_status="MISS")
+        _stats.record(backend_name, elapsed_ms)
+
+        if was_truncated:
+            md += "\n\n> Warning: query was truncated to 500 characters"
+
+        # Cache as structured data (skip empty results)
+        if results:
+            cache_data = {
+                "results": [
+                    {
+                        "title": r.title,
+                        "url": r.url,
+                        "snippet": r.snippet,
+                        "source": r.source,
+                        "rank": r.rank,
+                        "date": r.date,
+                        "source_type": r.source_type,
+                    }
+                    for r in results
+                ],
+                "backend": backend_name,
+                "elapsed_ms": elapsed_ms,
+            }
+            await cache.set(cache_key, cache_data)
 
         return md
-    except RuntimeError as e:
-        return str(e)
+    except SearchError as e:
+        _stats.record("error", 0, error=True)
+        return _error_markdown(e, {"query": query[:50]})
     except Exception as e:
-        return _error_markdown(query, [], str(e))
+        _stats.record("error", 0, error=True)
+        return _error_markdown(e, {"query": query[:50]})
 
 
 @mcp.tool()
-async def web_read(
-    url: str,
-    max_length: int = 10000,
-    output_format: str = "markdown",
-) -> str:
-    """Read and extract content from a web page.
+async def web_read(url: str, max_length: int = 10000) -> str:
+    """Read and extract main content from a web page.
+
+    Use for: getting detailed content from a specific URL.
+    Returns: Clean text extracted from the page (not raw HTML).
+
+    Extraction uses trafilatura -> readability -> BeautifulSoup fallback chain.
+    Content is truncated to max_length characters at paragraph boundaries.
 
     Args:
-        url: URL to read
-        max_length: Maximum characters to return (default 10000)
-        output_format: Output format - "markdown" or "text" (default: markdown)
+        url: URL to read.
+        max_length: Maximum characters to return (default 10000).
     """
     if not is_valid_url(url):
         return f'## Error\n\nInvalid URL: "{url}". Please provide a valid HTTP/HTTPS URL.'
+
+    # Check cache
+    cache = _get_cache()
+    cache_key = SearchCache._make_key("read", url=url, max_length=max_length)
+    cached = await cache.get(cache_key, "read")
+    if cached:
+        _stats.record("cache", 0, cache_hit=True)
+        return _read_to_markdown(cached, max_length, cache_status="HIT")
 
     try:
         page = await fetch_page(url)
@@ -240,15 +363,17 @@ async def web_read(
     if not extracted.success or not extracted.text:
         return f"## Error\n\nCould not extract content from {url}. The page may require JavaScript rendering."
 
-    content = extracted.text[:max_length]
-    if len(extracted.text) > max_length:
-        content += f"\n\n...[truncated, {len(extracted.text)} total characters]"
+    # Cache as structured data
+    cache_data = {
+        "title": extracted.title,
+        "text": extracted.text,
+        "method": extracted.method,
+        "quality_score": extracted.quality_score,
+        "url": page.url,
+    }
+    await cache.set(cache_key, cache_data)
 
-    if output_format == "text":
-        return content
-
-    # Markdown format
-    return f"# {extracted.title}\n\nSource: {page.url}\n\n{content}"
+    return _read_to_markdown(cache_data, max_length, cache_status="MISS")
 
 
 @mcp.tool()
@@ -256,182 +381,206 @@ async def web_search_and_read(
     query: str,
     max_results: int = 5,
     max_read: int = 2,
-    language: Optional[str] = None,
-    time_range: Optional[str] = None,
-    include_domains: Optional[list[str]] = None,
-    exclude_domains: Optional[list[str]] = None,
+    max_length: int = 10000,
+    time_range: str | None = None,
+    backend: str | None = None,
 ) -> str:
-    """Search the web and read top results content in one call.
+    """Search the web AND read the top results in one call.
+
+    Best for: deep research, comparisons, gathering detailed information.
+    Returns: Combined content from the top search results.
+
+    Slower than web_search alone (fetches and reads full pages).
+    Use web_search for quick lookups, this tool for comprehensive research.
 
     Args:
-        query: Search query string
-        max_results: Maximum search results (default 5)
-        max_read: Number of results to read in parallel (default 2)
-        language: Filter by language code
-        time_range: Filter by time (day, week, month, year)
-        include_domains: Only include results from these domains
-        exclude_domains: Exclude results from these domains
+        query: Search query string.
+        max_results: Maximum search results (default 5).
+        max_read: Number of pages to read (default 2, auto-extends on failure).
+        max_length: Maximum characters per page (default 10000).
+        time_range: Filter by recency: "day", "week", "month", "year".
+        backend: Override backend for this search.
     """
-    import asyncio
+    max_read = min(max_read, max_results)
 
     # Step 1: Search
     try:
         results, backend_name, search_ms = await _search_with_fallback(
             query=query,
             max_results=max_results,
-            language=language,
             time_range=time_range,
-            include_domains=include_domains,
-            exclude_domains=exclude_domains,
+            backend_override=backend,
         )
-    except RuntimeError as e:
-        return str(e)
+    except SearchError as e:
+        _stats.record("error", 0, error=True)
+        return _error_markdown(e, {"query": query[:50]})
     except Exception as e:
-        return _error_markdown(query, [], str(e))
+        _stats.record("error", 0, error=True)
+        return _error_markdown(e, {"query": query[:50]})
 
     if not results:
-        return f"## No Results\n\nNo results found for \"{query}\"."
+        return f'## No Results\n\nNo results found for "{query}".'
 
-    # Step 2: Read top N results in parallel
-    urls_to_read = [r.url for r in results[:max_read]]
+    # Classify + dedup
+    for r in results:
+        r.source_type = _classify_source(r.url)
+    results = deduplicate(results)
 
-    async def _read_one(url: str) -> tuple[str, str]:
-        try:
-            if not is_valid_url(url):
-                return url, f"*Failed: invalid URL*"
-            page = await fetch_page(url)
-            if not page.is_success:
-                return url, f"*Failed: HTTP {page.status_code}*"
-            extracted = extract_content(page.html, url=url)
-            if not extracted.success:
-                return url, f"*Could not extract content*"
-            cfg = _get_config()
-            content = extracted.text[:cfg.processing.max_content_length]
-            return url, f"### {extracted.title}\nSource: {page.url}\n\n{content}"
-        except Exception as e:
-            return url, f"*Error: {e}*"
+    # Step 2: Read pages — auto-extend on failure (R4)
+    semaphore = asyncio.Semaphore(3)
 
-    read_tasks = [_read_one(url) for url in urls_to_read]
-    read_results = await asyncio.gather(*read_tasks)
+    async def _read_one(url: str) -> tuple[str, str, str, float, str]:
+        """Returns (url, content, method, quality, title)."""
+        async with semaphore:
+            try:
+                if not is_valid_url(url):
+                    return url, "*Failed: invalid URL*", "none", 0.0, ""
+                page = await fetch_page(url)
+                if not page.is_success:
+                    return url, f"*Failed: HTTP {page.status_code}*", "none", 0.0, ""
+                extracted = extract_content(page.html, url=url)
+                if not extracted.success:
+                    return url, "*Could not extract content*", extracted.method, 0.0, ""
+                content = truncate_content(extracted.text, max_length)
+                return url, content, extracted.method, extracted.quality_score, extracted.title
+            except Exception as e:
+                return url, f"*Error: {e}*", "none", 0.0, ""
+
+    successful_reads: list[tuple[str, str, str, float, str]] = []
+    failed_urls: list[tuple[str, str]] = []  # (url, error_msg)
+
+    for r in results:
+        if len(successful_reads) >= max_read:
+            break
+        url, content, method, quality, title = await _read_one(r.url)
+        if content.startswith("*"):
+            failed_urls.append((url, content))
+        else:
+            successful_reads.append((url, content, method, quality, title))
 
     # Build output
-    lines = [f"## Search & Read: \"{query}\"\n"]
-    lines.append(f"*Found {len(results)} results via {backend_name} in {search_ms}ms*\n")
+    lines = [f'## "{query}" — {len(results)} results via {backend_name} ({search_ms}ms)\n']
 
-    for url, content in read_results:
-        lines.append(content)
+    total_chars = 0
+    page_num = 0
+    for url, content, method, quality, title in successful_reads:
+        page_num += 1
+        total_chars += len(content)
+        quality_label = f"{quality:.0%}" if quality > 0 else "N/A"
+        lines.append(f"### Page {page_num}: {title}")
+        lines.append(f"> {url} | {method} | Quality: {quality_label}\n")
+        lines.append(f"{content}\n")
+        lines.append("---\n")
+
+    # Show failed URLs briefly
+    if failed_urls:
+        lines.append(f"### Failed URLs ({len(failed_urls)})")
+        for url, err in failed_urls:
+            lines.append(f"- {url}: {err}")
         lines.append("")
 
     # List unread results
-    if len(results) > max_read:
-        lines.append("---\n### More Results")
-        for r in results[max_read:]:
-            lines.append(f"- **{r.title}**\n  {r.url}\n  {r.snippet}")
+    read_urls = {r[0] for r in successful_reads} | {r[0] for r in failed_urls}
+    unread = [r for r in results if r.url not in read_urls]
+    if unread:
+        lines.append("### More Results")
+        for r in unread:
+            type_tag = f" [{r.source_type}]" if r.source_type and r.source_type != "Web" else ""
+            lines.append(f"- **{r.title}**{type_tag} — {_extract_domain(r.url)}")
+            lines.append(f"  {r.url}")
+
+    if total_chars > 0:
+        lines.append(f"\n> Total: {total_chars:,} chars from {len(successful_reads)} pages")
 
     return "\n".join(lines)
 
 
 @mcp.tool()
-async def search_config(action: str, backend: Optional[str] = None) -> str:
+async def search_config(action: str, backend: str | None = None) -> str:
     """View and manage search configuration, cache, and backend status.
 
     Args:
         action: Action to perform:
-            - status: Show current configuration and active backends
-            - set_backend: Change default backend (requires 'backend' param)
+            - status: Show current configuration, cache, and statistics
+            - health_check: Test backend connectivity
             - clear_cache: Clear all cached search results
-            - health_check: Test all backends and report availability
-            - quota: Show API usage quota for each backend
-        backend: Backend name for set_backend action (duckduckgo, brave, searxng, byok)
+            - set_backend: Change default backend (requires 'backend' param)
+        backend: Backend name for set_backend (auto/bing/duckduckgo/brave/google/yandex/yahoo).
     """
     cfg = _get_config()
-    backends = _get_backends()
 
     if action == "status":
-        backends_info = []
-        for bc in cfg.backends:
-            status = "enabled" if bc.enabled else "disabled"
-            has_key = " (has key)" if bc.api_key else ""
-            backends_info.append(f"- **{bc.name}** — {status}, priority {bc.priority}{has_key}")
+        be = _get_backend()
 
+        # Cache info
         cache_info = ""
-        if cfg.cache.enabled:
-            try:
-                cache = _get_cache()
-                stats = await cache.stats()
-                cache_info = (
-                    f"### Cache\n"
-                    f"- Entries: {stats['entries']}\n"
-                    f"- Size: {stats['total_size_mb']} MB\n"
-                    f"- Total accesses: {stats['total_accesses']}\n"
-                )
-            except Exception:
-                cache_info = "### Cache\n- Not initialized\n"
+        try:
+            cache = _get_cache()
+            stats = await cache.stats()
+            cache_info = (
+                f"### Cache\n"
+                f"- Entries: {stats['entries']}\n"
+                f"- Size: {stats['total_size_mb']} MB\n"
+                f"- TTL: {cfg.cache_ttl_hours}h\n"
+            )
+        except Exception:
+            cache_info = "### Cache\n- Not initialized\n"
+
+        # Statistics (R9)
+        stats_lines = "### Statistics\n"
+        if _stats.total_searches > 0:
+            backend_usage = ", ".join(f"{k}({v})" for k, v in sorted(_stats.backend_usage.items()))
+            stats_lines += (
+                f"- Searches: {_stats.total_searches} | "
+                f"Cache hits: {_stats.cache_hits} ({_stats.cache_hit_rate}) | "
+                f"Errors: {_stats.errors}\n"
+                f"- Avg latency: {_stats.avg_latency_ms:.0f}ms\n"
+                f"- Backend usage: {backend_usage}"
+            )
+        else:
+            stats_lines += "- No searches yet"
 
         return (
-            f"## Searchlight Status\n\n"
-            f"- Version: 0.1.0\n"
-            f"- Default backend: {cfg.default_backend}\n"
-            f"- Verbose: {cfg.verbose}\n\n"
-            f"### Backends\n"
-            + "\n".join(backends_info)
-            + f"\n\n{cache_info}"
+            f"## Searchlight v2.1\n\n"
+            f"- **Backend**: {be.name}\n"
+            f"- **Max content**: {cfg.max_content_length:,} chars\n\n"
+            f"{cache_info}\n{stats_lines}"
         )
 
     elif action == "set_backend":
         if not backend:
-            return "## Error\n\nThe 'backend' parameter is required for set_backend action.\nAvailable: duckduckgo, brave, searxng, byok"
-        valid = ["duckduckgo", "brave", "searxng", "byok"]
-        if backend not in valid:
-            return f"## Error\n\nUnknown backend '{backend}'. Available: {', '.join(valid)}"
-        # Note: this only changes the runtime preference, not the config file
-        # Move the selected backend to highest priority
-        global _backends
-        target = None
-        for b in backends:
-            if b.name == backend:
-                target = b
-                break
-        if target:
-            _backends = [target] + [b for b in backends if b.name != backend]
-            return f"## Backend Changed\n\nDefault backend set to **{backend}**."
-        return f"## Error\n\nBackend '{backend}' is not available. It may require configuration (API key, URL, etc.)."
+            return (
+                "## Error\n\nThe 'backend' parameter is required for set_backend.\n"
+                f"Available: {', '.join(DDGSBackend.AVAILABLE_BACKENDS)}"
+            )
+        if backend not in DDGSBackend.AVAILABLE_BACKENDS:
+            return (
+                f"## Error\n\nUnknown backend '{backend}'.\n"
+                f"Available: {', '.join(DDGSBackend.AVAILABLE_BACKENDS)}"
+            )
+        global _backend
+        _backend = DDGSBackend(preferred_backend=backend)
+        _config = _get_config()
+        _config.backend = backend
+        return f"## Backend Changed\n\nDefault backend set to **ddgs:{backend}**."
 
     elif action == "clear_cache":
-        if not cfg.cache.enabled:
-            return "## Cache Disabled\n\nCaching is not enabled."
         cache = _get_cache()
         count = await cache.clear()
         return f"## Cache Cleared\n\nRemoved {count} cached entries."
 
     elif action == "health_check":
-        results = await check_all_backends(backends)
+        be = _get_backend()
+        results = await be.health_check()
         lines = ["## Backend Health Check\n"]
-        for r in results:
-            status = "OK" if r.get("available") else "DOWN"
-            latency = r.get("latency_ms", "?")
-            error = r.get("error", "")
-            line = f"- **{r['name']}**: {status} ({latency}ms)"
-            if error:
-                line += f" — {error}"
-            lines.append(line)
-        return "\n".join(lines)
-
-    elif action == "quota":
-        lines = ["## API Quota\n"]
-        for bc in cfg.backends:
-            if bc.name == "duckduckgo":
-                lines.append(f"- **DuckDuckGo**: Unlimited (scraping-based, may hit rate limits)")
-            elif bc.name == "brave":
-                has_key = "Yes" if bc.api_key else "No"
-                lines.append(f"- **Brave Search**: 2,000/month free tier | API Key: {has_key}")
-            elif bc.name == "searxng":
-                url = bc.url or "Not configured"
-                lines.append(f"- **SearXNG**: Unlimited | URL: {url}")
-            elif bc.name == "byok":
-                has_key = "Yes" if bc.api_key else "No"
-                lines.append(f"- **Google BYOK**: 100/day free tier | API Key: {has_key}")
+        lines.append("| Engine | Status |")
+        lines.append("|--------|--------|")
+        for name, status in results.items():
+            lines.append(f"| {name} | {status} |")
         return "\n".join(lines)
 
     else:
-        return f"## Error\n\nUnknown action '{action}'. Available: status, set_backend, clear_cache, health_check, quota"
+        return (
+            f"## Error\n\nUnknown action '{action}'.\n"
+            f"Available: status, health_check, clear_cache, set_backend"
+        )
