@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 
 from searchlight.reader.fetcher import is_valid_url, FetchedPage
-from searchlight.reader.extractor import extract_content
+from searchlight.reader.extractor import extract_content, _quality_score
 
 
 class TestFetcher:
@@ -44,6 +44,7 @@ class TestExtractor:
         result = extract_content(html, url="https://example.com/article")
         assert result.success is True
         assert len(result.text) > 50
+        assert result.quality_score > 0
 
     def test_extract_fallback_to_bs4(self):
         html = """
@@ -58,7 +59,69 @@ class TestExtractor:
         result = extract_content(html, url="https://example.com")
         assert result.success is True
         assert "Simple paragraph" in result.text or len(result.text) > 20
+        assert result.quality_score >= 0
 
     def test_extract_empty_html(self):
         result = extract_content("", url="https://example.com")
         assert result.success is False
+        assert result.quality_score == 0.0
+
+
+class TestQualityScore:
+    def test_empty_text(self):
+        assert _quality_score("") == 0.0
+
+    def test_short_text(self):
+        score = _quality_score("Hello")
+        assert 0.0 <= score <= 1.0
+
+    def test_long_structured_text(self):
+        text = "A" * 300 + "\n\n" + "B" * 300
+        score = _quality_score(text)
+        assert score > 0.5
+
+    def test_html_residue_penalty(self):
+        text = "Good text" + "<div>" * 10
+        score = _quality_score(text)
+        assert score < 0.5
+
+
+class TestSSLRetry:
+    @pytest.mark.asyncio
+    async def test_fetch_ssl_fallback_on_verification_error(self):
+        """Should retry with verify=False on SSLCertVerificationError."""
+        from unittest.mock import patch, AsyncMock
+        import ssl
+
+        call_count = 0
+
+        async def mock_do_fetch(url, timeout, verify):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1 and verify is not False:
+                raise ssl.SSLCertVerificationError(0, "certificate verify failed")
+            from searchlight.reader.fetcher import FetchedPage
+            return FetchedPage(
+                url=url, status_code=200, content_type="text/html",
+                html="<html>ok</html>", elapsed_ms=100
+            )
+
+        with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
+            from searchlight.reader.fetcher import fetch_page
+            result = await fetch_page("https://example.com")
+            assert result.status_code == 200
+            assert call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_fetch_no_retry_on_non_ssl_error(self):
+        """Should NOT retry on non-SSL connection errors."""
+        from unittest.mock import patch
+        import httpx
+
+        async def mock_do_fetch(url, timeout, verify):
+            raise httpx.ConnectError("DNS resolution failed")
+
+        with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
+            from searchlight.reader.fetcher import fetch_page
+            with pytest.raises(httpx.ConnectError):
+                await fetch_page("https://nonexistent.example.com")
