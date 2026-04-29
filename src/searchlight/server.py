@@ -19,6 +19,7 @@ from searchlight.reader.fetcher import fetch_page, is_valid_url
 from searchlight.reader.extractor import extract_content
 from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.ddgs_backend import DDGSBackend
+from searchlight.search.native import NativeBackend
 from searchlight.security.sanitizer import sanitize_query
 from searchlight.utils.logger import setup_logging
 
@@ -32,7 +33,8 @@ mcp = FastMCP(
 # ─── Global State ───────────────────────────────────────────────────────────
 
 _config: Optional[SearchlightConfig] = None
-_backend: Optional[DDGSBackend] = None
+_native: Optional[NativeBackend] = None
+_ddgs: Optional[DDGSBackend] = None
 _cache: Optional[SearchCache] = None
 
 
@@ -83,12 +85,18 @@ def _get_config() -> SearchlightConfig:
     return _config
 
 
-def _get_backend() -> DDGSBackend:
-    global _backend
-    if _backend is None:
-        cfg = _get_config()
-        _backend = DDGSBackend(preferred_backend=cfg.backend)
-    return _backend
+def _get_native_backend() -> NativeBackend:
+    global _native
+    if _native is None:
+        _native = NativeBackend(preferred_backend=_get_config().backend)
+    return _native
+
+
+def _get_ddgs_backend() -> DDGSBackend:
+    global _ddgs
+    if _ddgs is None:
+        _ddgs = DDGSBackend(preferred_backend="yandex")
+    return _ddgs
 
 
 def _get_cache() -> SearchCache:
@@ -213,15 +221,28 @@ async def _search_with_fallback(
     time_range: Optional[str] = None,
     backend_override: Optional[str] = None,
 ) -> tuple[list[SearchResult], str, int]:
-    """Search using DDGSBackend. Returns (results, backend_name, elapsed_ms)."""
-    be = _get_backend()
-    if backend_override:
-        be = DDGSBackend(preferred_backend=backend_override)
-
+    """Search with NativeBackend primary, DDGSBackend fallback."""
     start = time.monotonic()
-    results = await be.search(query=query, max_results=max_results, time_range=time_range)
+
+    # Determine if override forces ddgs-only (backends NativeBackend doesn't support)
+    ddgs_only = backend_override not in NativeBackend.AVAILABLE_BACKENDS if backend_override else False
+
+    if not ddgs_only:
+        try:
+            native = _get_native_backend()
+            if backend_override and backend_override in NativeBackend.AVAILABLE_BACKENDS:
+                native = NativeBackend(preferred_backend=backend_override)
+            results = await native.search(query=query, max_results=max_results)
+            elapsed = int((time.monotonic() - start) * 1000)
+            return results, native.name, elapsed
+        except (SearchError, asyncio.TimeoutError):
+            pass  # fall through to ddgs
+
+    # Fallback to DDGS
+    ddgs = _get_ddgs_backend()
+    results = await ddgs.search(query=query, max_results=max_results)
     elapsed = int((time.monotonic() - start) * 1000)
-    return results, be.name, elapsed
+    return results, ddgs.name, elapsed
 
 
 # ─── MCP Tools ───────────────────────────────────────────────────────────────
@@ -510,59 +531,39 @@ async def search_config(action: str, backend: str | None = None) -> str:
     cfg = _get_config()
 
     if action == "status":
-        be = _get_backend()
-
-        # Cache info
-        cache_info = ""
-        try:
-            cache = _get_cache()
-            stats = await cache.stats()
-            cache_info = (
-                f"### Cache\n"
-                f"- Entries: {stats['entries']}\n"
-                f"- Size: {stats['total_size_mb']} MB\n"
-                f"- TTL: {cfg.cache_ttl_hours}h\n"
-            )
-        except Exception:
-            cache_info = "### Cache\n- Not initialized\n"
-
-        # Statistics (R9)
-        stats_lines = "### Statistics\n"
-        if _stats.total_searches > 0:
-            backend_usage = ", ".join(f"{k}({v})" for k, v in sorted(_stats.backend_usage.items()))
-            stats_lines += (
-                f"- Searches: {_stats.total_searches} | "
-                f"Cache hits: {_stats.cache_hits} ({_stats.cache_hit_rate}) | "
-                f"Errors: {_stats.errors}\n"
-                f"- Avg latency: {_stats.avg_latency_ms:.0f}ms\n"
-                f"- Backend usage: {backend_usage}"
-            )
-        else:
-            stats_lines += "- No searches yet"
-
+        native = _get_native_backend()
+        ddgs = _get_ddgs_backend()
+        cache = _get_cache()
+        cache_stats = await cache.stats()
+        backend_usage = ", ".join(f"{k}({v})" for k, v in sorted(_stats.backend_usage.items()))
         return (
-            f"## Searchlight v2.1\n\n"
-            f"- **Backend**: {be.name}\n"
+            f"## Searchlight v3.0\n\n"
+            f"- **Native Backend**: {native._preferred} (primary)\n"
+            f"- **DDGS Backend**: {ddgs._preferred} (fallback)\n"
             f"- **Max content**: {cfg.max_content_length:,} chars\n\n"
-            f"{cache_info}\n{stats_lines}"
+            f"### Cache\n"
+            f"- Entries: {cache_stats['entries']}\n"
+            f"- Size: {cache_stats['total_size_mb']} MB\n"
+            f"- TTL: {cfg.cache_ttl_hours}h\n\n"
+            f"### Statistics\n"
+            f"- Searches: {_stats.total_searches} | Cache hits: {_stats.cache_hits} ({_stats.cache_hit_rate}) | Errors: {_stats.errors}\n"
+            f"- Avg latency: {_stats.avg_latency_ms:.0f}ms\n"
+            f"- Backend usage: {backend_usage}\n"
+            f"- SSL fallbacks: {_stats.ssl_fallbacks}"
         )
 
     elif action == "set_backend":
         if not backend:
-            return (
-                "## Error\n\nThe 'backend' parameter is required for set_backend.\n"
-                f"Available: {', '.join(DDGSBackend.AVAILABLE_BACKENDS)}"
-            )
-        if backend not in DDGSBackend.AVAILABLE_BACKENDS:
-            return (
-                f"## Error\n\nUnknown backend '{backend}'.\n"
-                f"Available: {', '.join(DDGSBackend.AVAILABLE_BACKENDS)}"
-            )
-        global _backend
-        _backend = DDGSBackend(preferred_backend=backend)
-        _config = _get_config()
-        _config.backend = backend
-        return f"## Backend Changed\n\nDefault backend set to **ddgs:{backend}**."
+            return "## Error\n\nBackend name required."
+        global _native, _ddgs
+        if backend in NativeBackend.AVAILABLE_BACKENDS:
+            _native = NativeBackend(preferred_backend=backend)
+        elif backend in DDGSBackend.AVAILABLE_BACKENDS:
+            _ddgs = DDGSBackend(preferred_backend=backend)
+        else:
+            return f"## Error\n\nUnknown backend: {backend}"
+        cfg.backend = backend
+        return f"## Backend Changed\n\nDefault backend set to **{cfg.backend}**."
 
     elif action == "clear_cache":
         cache = _get_cache()
@@ -570,14 +571,13 @@ async def search_config(action: str, backend: str | None = None) -> str:
         return f"## Cache Cleared\n\nRemoved {count} cached entries."
 
     elif action == "health_check":
-        be = _get_backend()
-        results = await be.health_check()
-        lines = ["## Backend Health Check\n"]
-        lines.append("| Engine | Status |")
-        lines.append("|--------|--------|")
-        for name, status in results.items():
-            lines.append(f"| {name} | {status} |")
-        return "\n".join(lines)
+        native = _get_native_backend()
+        native_health = await native.health_check()
+        ddgs = _get_ddgs_backend()
+        ddgs_health = await ddgs.health_check()
+        all_health = {**native_health, **{f"ddgs:{k}": v for k, v in ddgs_health.items()}}
+        rows = "\n".join(f"| {k} | {v} |" for k, v in all_health.items())
+        return f"## Backend Health Check\n\n| Engine | Status |\n|--------|--------|\n{rows}"
 
     else:
         return (
