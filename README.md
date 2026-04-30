@@ -2,18 +2,20 @@
 
 Free, open-source web search MCP server for AI coding tools.
 
-Works with Claude Code, Cursor, Windsurf, and any MCP-compatible AI tool. Zero configuration required — install, add one line to your MCP config, and start searching.
+Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and any MCP-compatible AI tool. Zero API keys required — install, add one line to your MCP config, and start searching.
 
 ## Features
 
-- **Zero cost** — Free search backends (DuckDuckGo, Brave free tier, SearXNG)
-- **Zero config** — Works out of the box with DuckDuckGo as default
-- **4 search backends** with automatic failover (DDG → Brave → SearXNG → Google BYOK)
+- **Zero cost** — Free search via native HTTP scraping (Bing, Baidu, Yandex, Brave, DuckDuckGo)
+- **Zero config** — Works out of the box with `auto` backend and language-aware routing
+- **7 search engines** with automatic failover and reachability probing
 - **4 MCP tools** — `web_search`, `web_read`, `web_search_and_read`, `search_config`
-- **Smart content extraction** — trafilatura + readability + BeautifulSoup fallback
-- **SQLite caching** — repeated queries return instantly from cache
-- **Security** — automatic API key/secret detection and redaction in queries
-- **Async** — parallel page fetching for `web_search_and_read`
+- **Quality Site Library** — Auto-enhances queries with authoritative sources (Anthropic, OpenAI, MCP docs, LangChain, etc.)
+- **Smart content extraction** — trafilatura → readability → BeautifulSoup fallback chain with quality scoring
+- **JS page rendering** — Automatic Jina AI proxy fallback for JavaScript-rendered pages
+- **Smart caching** — Async SQLite with dynamic TTL (time-sensitive queries cache shorter)
+- **Auto-learning** — Automatically discovers and adds high-quality websites from your reading patterns
+- **Security** — Automatic API key/secret detection and redaction in queries
 
 ## Installation
 
@@ -21,11 +23,18 @@ Works with Claude Code, Cursor, Windsurf, and any MCP-compatible AI tool. Zero c
 pip install searchlight
 ```
 
-## Quick Start
+Or with uv:
 
-Add to your MCP config:
+```bash
+uv pip install searchlight
+```
 
-**Claude Code** (`~/.claude.json` or project `.mcp.json`):
+## Quick Start — One-Click MCP Setup
+
+### Claude Code
+
+Add to `~/.claude.json` or project `.mcp.json`:
+
 ```json
 {
   "mcpServers": {
@@ -37,7 +46,16 @@ Add to your MCP config:
 }
 ```
 
-**Cursor** (`.cursor/mcp.json`):
+Or use the CLI one-liner:
+
+```bash
+claude mcp add searchlight -- python -m searchlight
+```
+
+### Cursor
+
+Add to `.cursor/mcp.json` in your project root:
+
 ```json
 {
   "mcpServers": {
@@ -49,64 +67,194 @@ Add to your MCP config:
 }
 ```
 
-That's it. Restart your AI tool and searchlight's 4 tools are available.
+Or global: `~/.cursor/mcp.json`
+
+### VS Code Copilot
+
+Add to `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "searchlight": {
+      "command": "python",
+      "args": ["-m", "searchlight"]
+    }
+  }
+}
+```
+
+### Windsurf
+
+Add to `.windsurf/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "searchlight": {
+      "command": "python",
+      "args": ["-m", "searchlight"]
+    }
+  }
+}
+```
+
+### Claude Desktop
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+
+```json
+{
+  "mcpServers": {
+    "searchlight": {
+      "command": "python",
+      "args": ["-m", "searchlight"]
+    }
+  }
+}
+```
+
+### Generic MCP Client
+
+Any MCP-compatible tool can use this configuration:
+
+```json
+{
+  "mcpServers": {
+    "searchlight": {
+      "command": "python",
+      "args": ["-m", "searchlight"]
+    }
+  }
+}
+```
+
+Restart your AI tool after adding the config. Searchlight's 4 tools are immediately available.
 
 ## MCP Tools
 
 ### web_search
-Search the web and return results as Markdown.
+
+Search the web using multiple engines. Returns Markdown-formatted results.
+
+```python
+web_search(query="Python asyncio tutorial", max_results=10, time_range="month")
 ```
-web_search(query="Python asyncio tutorial", max_results=10, language="en", time_range="month")
-```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| query | string | required | Search terms (max 500 chars) |
+| max_results | int | 10 | Number of results (1-20) |
+| language | string | null | Language code (zh, en, ja, etc.) |
+| time_range | string | null | "day", "week", "month", "year" |
+| backend | string | null | Override backend for this search |
 
 ### web_read
-Read and extract content from a web page.
+
+Read and extract clean Markdown content from a web page.
+
+```python
+web_read(url="https://docs.python.org/3/library/asyncio.html", max_length=10000, mode="full")
 ```
-web_read(url="https://docs.python.org/3/library/asyncio.html", max_length=10000)
-```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| url | string | required | URL to read |
+| max_length | int | 10000 | Maximum characters to return |
+| mode | string | "full" | "preview" (headings only) or "full" |
 
 ### web_search_and_read
-Search + read top results in one call. Returns combined content from multiple pages.
-```
-web_search_and_read(query="FastAPI vs Flask 2024", max_read=2)
+
+Search + read top results in one call. Best for deep research.
+
+```python
+web_search_and_read(query="FastAPI vs Flask comparison", max_read=2)
 ```
 
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| query | string | required | Search query |
+| max_results | int | 5 | Max search results |
+| max_read | int | 2 | Pages to read (auto-extends on failure) |
+| max_length | int | 10000 | Max chars per page |
+
 ### search_config
-View and manage search configuration, cache, and backend status.
-```
-search_config(action="status")      # Show current config
-search_config(action="health_check") # Test all backends
-search_config(action="clear_cache")  # Clear cache
-search_config(action="quota")        # Show API quota
+
+View and manage searchlight configuration.
+
+```python
+search_config(action="status")                          # Show config, cache, QSL stats
+search_config(action="health_check")                    # Test engine connectivity
+search_config(action="clear_cache")                     # Clear all cached results
+search_config(action="set_backend", backend="bing")     # Switch default backend
 ```
 
 ## Search Backends
 
-| Backend | Free Quota | Config Required | Stability |
-|---------|-----------|-----------------|-----------|
-| DuckDuckGo | Unlimited | None | Medium (anti-scraping) |
-| Brave Search | 2,000/month | API Key | High |
-| SearXNG | Unlimited | Instance URL | Varies |
-| Google BYOK | 100/day | API Key + CX | High |
+All backends use direct HTTP scraping — **no API keys needed**.
 
-Backends are tried in priority order. If one fails, the next is used automatically.
+| Backend | Description | Language |
+|---------|-------------|----------|
+| auto | Best available (default) | Auto-detect |
+| bing | Bing International | English |
+| bing_cn | Bing China | Chinese |
+| baidu | Baidu Search | Chinese |
+| yandex | Yandex Search | English |
+| brave | Brave Search | English |
+| duckduckgo | DuckDuckGo | English |
 
-## Configuration (Optional)
+The `auto` backend automatically detects Chinese characters and routes to Baidu/Bing CN for Chinese queries, and uses Brave/DuckDuckGo/Bing for English queries. Engines are probed for reachability and failed engines are skipped.
 
-### Environment Variables
+## Quality Site Library
 
-Set via MCP config `env` field or shell:
+Searchlight includes a built-in Quality Site Library that enhances search results for AI/developer topics:
 
-```bash
-SEARCHLIGHT_BRAVE_API_KEY=xxx          # Brave Search API key
-SEARCHLIGHT_SEARXNG_URL=https://...    # SearXNG instance URL
-SEARCHLIGHT_GOOGLE_API_KEY=xxx         # Google Custom Search key
-SEARCHLIGHT_GOOGLE_CX=xxx              # Google Custom Search CX
-SEARCHLIGHT_DEFAULT_BACKEND=duckduckgo # Default backend
-SEARCHLIGHT_VERBOSE=true               # Enable debug logging
+- **Query Enhancement** — Automatically adds authoritative keywords when searching for LLM, MCP, agent, Python topics
+- **Result Boosting** — Moves results from quality domains (official docs, research papers) higher in rankings
+- **Auto-Learning** — Tracks websites you read and automatically adds high-quality ones to the library
+
+Built-in categories with curated sources:
+
+| Category | Quality Sources |
+|----------|----------------|
+| LLM | OpenAI Platform, Anthropic Docs, Google AI, Hugging Face |
+| MCP | modelcontextprotocol.io, Anthropic MCP Docs |
+| Agents | LangChain, CrewAI, LlamaIndex |
+| Anthropic | anthropic.com, docs.anthropic.com |
+| Google AI | ai.google.dev, Google Cloud |
+| Python | docs.python.org, PyPI, uv/Real Python |
+
+The library is stored at `~/.searchlight/sites.json` and can be manually edited.
+
+## Content Extraction Pipeline
+
+```
+URL → HTTP Fetch (SSL progressive degradation)
+    → trafilatura (Markdown mode)
+    → readability + markdownify (fallback)
+    → BeautifulSoup cleanup (fallback)
+    → Quality Report (5-dimension assessment)
+    → Section-aware truncation
+    → Cached in SQLite
 ```
 
-Example with Brave API key:
+Quality scores measure: text density, structure quality, noise-free, completeness, and HTML cleanliness. JavaScript-rendered pages automatically fall back to the Jina AI proxy for rendering.
+
+## Configuration
+
+Set via MCP config `env` field or shell environment:
+
+```bash
+SEARCHLIGHT_BACKEND=auto           # Default backend
+SEARCHLIGHT_CACHE_TTL=24           # Cache TTL in hours
+SEARCHLIGHT_CACHE_MAX_SIZE=100     # Max cache size in MB
+SEARCHLIGHT_MAX_CONTENT=10000      # Max content length in chars
+SEARCHLIGHT_TIMEOUT=15             # HTTP timeout in seconds
+SEARCHLIGHT_VERBOSE=true           # Enable debug logging
+```
+
+Example with custom backend:
+
 ```json
 {
   "mcpServers": {
@@ -114,59 +262,49 @@ Example with Brave API key:
       "command": "python",
       "args": ["-m", "searchlight"],
       "env": {
-        "SEARCHLIGHT_BRAVE_API_KEY": "your-brave-api-key"
+        "SEARCHLIGHT_BACKEND": "bing"
       }
     }
   }
 }
 ```
 
-### Config File
+## Architecture
 
-For advanced configuration, create `~/.searchlight/config.yaml`:
-
-```yaml
-backends:
-  - name: duckduckgo
-    enabled: true
-    priority: 1
-  - name: brave
-    enabled: true
-    priority: 2
-    api_key: ${SEARCHLIGHT_BRAVE_API_KEY}
-  - name: searxng
-    enabled: false
-    url: https://searx.be
-
-cache:
-  enabled: true
-  ttl_hours: 24
-  max_size_mb: 100
-
-security:
-  sanitize_queries: true
-  blocked_domains: []
-
-processing:
-  extract_content: true
-  filter_spam: true
-  max_content_length: 10000
 ```
-
-## Security
-
-Searchlight automatically detects and redacts common secret patterns in search queries:
-- AWS Access Keys (`AKIA...`)
-- GitHub Tokens (`ghp_...`, `github_pat_...`)
-- OpenAI API Keys (`sk-...`)
-- Google API Keys (`AIza...`)
-- Bearer tokens, passwords in connection strings
+searchlight/
+├── server.py              # MCP server + 4 tools
+├── sites_library.py       # Quality Site Library (QSL)
+├── config.py              # Environment-based config
+├── search/
+│   ├── base.py            # SearchBackend ABC + SearchResult
+│   └── native.py          # Native HTTP search (7 engines)
+├── reader/
+│   ├── fetcher.py         # HTTP fetching + SSL fallback + Jina proxy
+│   └── extractor.py       # Content extraction + QualityReport
+├── processing/
+│   ├── filter.py          # Dedup + spam filtering
+│   └── truncator.py       # Section-aware Markdown truncation
+├── cache/
+│   └── sqlite.py          # Async SQLite with smart TTL
+├── security/
+│   └── sanitizer.py       # Secret detection in queries
+└── utils/
+    ├── logger.py          # Logging setup
+    └── health.py          # Backend health checks
+```
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
 pytest tests/ -v
+```
+
+Run with verbose logging:
+
+```bash
+SEARCHLIGHT_VERBOSE=true python -m searchlight
 ```
 
 ## License

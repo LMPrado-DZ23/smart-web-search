@@ -7,7 +7,8 @@ from searchlight.utils.logger import setup_logging
 
 def main():
     cfg = load_config()
-    setup_logging(verbose=cfg.verbose)
+    if cfg.verbose:
+        setup_logging("DEBUG")
     mcp.run()
 
 

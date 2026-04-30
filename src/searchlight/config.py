@@ -10,7 +10,6 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from searchlight.search.ddgs_backend import DDGSBackend
 from searchlight.search.native import NativeBackend
 
 logger = logging.getLogger("searchlight.config")
@@ -18,7 +17,7 @@ logger = logging.getLogger("searchlight.config")
 DEFAULT_CONFIG_DIR = Path.home() / ".searchlight"
 ENV_PREFIX = "SEARCHLIGHT_"
 
-ALL_BACKENDS = set(NativeBackend.AVAILABLE_BACKENDS) | set(DDGSBackend.AVAILABLE_BACKENDS)
+ALL_BACKENDS = set(NativeBackend.AVAILABLE_BACKENDS)
 
 
 def _env(name: str, default: str = "") -> str:
@@ -44,6 +43,10 @@ class SearchlightConfig:
     @property
     def cache_db_path(self) -> str:
         return str(DEFAULT_CONFIG_DIR / "cache.sqlite3")
+
+    @property
+    def sites_db_path(self) -> str:
+        return str(DEFAULT_CONFIG_DIR / "sites.json")
 
     @classmethod
     def from_env(cls) -> SearchlightConfig:

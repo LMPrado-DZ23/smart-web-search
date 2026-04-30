@@ -12,15 +12,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger("searchlight.utils.health")
 
 
-async def check_all_backends(backends: list["SearchBackend"]) -> list[dict]:
-    """Run health checks on all backends concurrently."""
-    tasks = [backend.health_check() for backend in backends]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-
-    output = []
-    for r in results:
-        if isinstance(r, Exception):
-            output.append({"name": "unknown", "available": False, "error": str(r)})
-        else:
-            output.append(r)
-    return output
+async def check_all_backends(backend: "SearchBackend") -> dict:
+    """Run health check on the backend. Returns backend health dict."""
+    try:
+        return await backend.health_check()
+    except Exception as e:
+        return {"error": str(e)}

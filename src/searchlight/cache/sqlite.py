@@ -1,6 +1,8 @@
 """SQLite cache layer for search results and web content.
 
 Uses WAL mode for concurrent access. LRU eviction when size limit is reached.
+Smart TTL: shorter TTL for time-sensitive queries, longer for page reads.
+Hot entry extension: frequently accessed entries get TTL refreshed.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import aiosqlite
 
@@ -31,13 +33,16 @@ CREATE_INDEX_SQL = """
 CREATE INDEX IF NOT EXISTS idx_last_accessed ON cache(last_accessed)
 """
 
+# Hot entry threshold: if accessed more than this, refresh TTL
+HOT_ACCESS_THRESHOLD = 3
+
 
 class SearchCache:
-    """Async SQLite cache with TTL and LRU eviction."""
+    """Async SQLite cache with smart TTL, hot entry extension, and LRU eviction."""
 
     def __init__(self, db_path: str, ttl_hours: int = 24, max_size_mb: int = 100):
         self.db_path = db_path
-        self.ttl_seconds = ttl_hours * 3600
+        self.default_ttl_seconds = ttl_hours * 3600
         self.max_size_bytes = max_size_mb * 1024 * 1024
         self._db: Optional[aiosqlite.Connection] = None
 
@@ -46,6 +51,7 @@ class SearchCache:
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
             self._db = await aiosqlite.connect(self.db_path)
             await self._db.execute("PRAGMA journal_mode=WAL")
+            await self._db.execute("PRAGMA busy_timeout=5000")
             await self._db.execute(CREATE_TABLE_SQL)
             await self._db.execute(CREATE_INDEX_SQL)
             await self._db.commit()
@@ -58,49 +64,71 @@ class SearchCache:
         h = hashlib.sha256(serialized.encode()).hexdigest()[:16]
         return f"{prefix}:{h}"
 
-    async def get(self, key: str) -> Optional[str]:
-        """Get a cached value by key. Returns None if not found or expired."""
+    def _get_ttl(self, prefix: str, **kwargs) -> float:
+        """Smart TTL based on query type.
+
+        - time_range=day/week: 1 hour
+        - web_read: 48 hours
+        - default: configured TTL
+        """
+        time_range = kwargs.get("time_range")
+        if time_range in ("day", "week"):
+            return 1 * 3600  # 1 hour
+        if prefix == "read":
+            return 48 * 3600  # 48 hours
+        return self.default_ttl_seconds
+
+    async def get(self, key: str, prefix: str = "", **kwargs) -> Optional[dict[str, Any]]:
+        """Get a cached entry as dict. Returns None if not found or expired.
+
+        Hot entries (access_count > threshold) get their TTL refreshed.
+        """
         db = await self._connect()
         now = time.time()
+        ttl = self._get_ttl(prefix, **kwargs)
 
         cursor = await db.execute(
-            "SELECT data, created_at FROM cache WHERE key = ?", (key,)
+            "SELECT data, created_at, access_count FROM cache WHERE key = ?", (key,)
         )
         row = await cursor.fetchone()
         if row is None:
             return None
 
-        data, created_at = row
+        data_str, created_at, access_count = row
 
-        # Check TTL
-        if now - created_at > self.ttl_seconds:
+        if now - created_at > ttl:
             await db.execute("DELETE FROM cache WHERE key = ?", (key,))
             await db.commit()
             return None
 
-        # Update access stats (LRU tracking)
+        # Update access stats
         await db.execute(
             "UPDATE cache SET last_accessed = ?, access_count = access_count + 1 WHERE key = ?",
             (now, key),
         )
+
+        # Hot entry extension: refresh TTL for frequently accessed entries
+        if access_count > HOT_ACCESS_THRESHOLD and (now - created_at) > ttl * 0.7:
+            await db.execute("UPDATE cache SET created_at = ? WHERE key = ?", (now, key))
+
         await db.commit()
 
-        return data
+        return json.loads(data_str)
 
-    async def set(self, key: str, data: str) -> None:
-        """Store a value in cache."""
+    async def set(self, key: str, data: dict[str, Any]) -> None:
+        """Store a dict in cache as JSON."""
         db = await self._connect()
         now = time.time()
-        size_bytes = len(data.encode("utf-8"))
+        data_str = json.dumps(data, ensure_ascii=False)
+        size_bytes = len(data_str.encode("utf-8"))
 
         await db.execute(
             """INSERT OR REPLACE INTO cache (key, data, created_at, last_accessed, access_count, size_bytes)
                VALUES (?, ?, ?, ?, 1, ?)""",
-            (key, data, now, now, size_bytes),
+            (key, data_str, now, now, size_bytes),
         )
         await db.commit()
 
-        # Evict if over size limit
         await self._evict_if_needed()
 
     async def _evict_if_needed(self) -> None:
@@ -113,8 +141,7 @@ class SearchCache:
         if total_size <= self.max_size_bytes:
             return
 
-        # Delete oldest accessed entries until under limit
-        while total_size > self.max_size_bytes * 0.8:  # Evict to 80% capacity
+        while total_size > self.max_size_bytes * 0.8:
             cursor = await db.execute(
                 "SELECT key, size_bytes FROM cache ORDER BY last_accessed ASC LIMIT 1"
             )
@@ -149,7 +176,6 @@ class SearchCache:
         }
 
     async def close(self) -> None:
-        """Close the database connection."""
         if self._db:
             await self._db.close()
             self._db = None

@@ -1,10 +1,8 @@
-"""Unit tests for ddgs backend."""
+"""Unit tests for search backends."""
 
 import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
 
 from searchlight.search.base import SearchResult, SearchError
-from searchlight.search.ddgs_backend import DDGSBackend
 
 
 class TestSearchResult:
@@ -19,106 +17,6 @@ class TestSearchResult:
         assert r.date is None
         assert r.cached is False
         assert r.source_type == ""
-
-
-class TestDDGSBackend:
-    def test_default_backend(self):
-        be = DDGSBackend()
-        assert be.preferred_backend == "auto"
-        assert be.name == "ddgs:auto"
-
-    def test_custom_backend(self):
-        be = DDGSBackend(preferred_backend="google")
-        assert be.preferred_backend == "google"
-
-    def test_invalid_backend(self):
-        with pytest.raises(ValueError, match="Unknown backend"):
-            DDGSBackend(preferred_backend="nonexistent")
-
-    def test_failover_chain_limited(self):
-        be = DDGSBackend(preferred_backend="google")
-        chain = be._build_failover_chain()
-        assert chain[0] == "google"
-        assert len(chain[: be.MAX_FAILOVER_ATTEMPTS]) == be.MAX_FAILOVER_ATTEMPTS
-
-    def test_timeout_constants(self):
-        assert DDGSBackend.SINGLE_BACKEND_TIMEOUT == 10
-        assert DDGSBackend.MAX_FAILOVER_ATTEMPTS == 2
-        assert DDGSBackend.TOTAL_TIMEOUT == 15
-
-    @pytest.mark.asyncio
-    async def test_search_returns_results(self):
-        mock_results = [
-            {"title": "Python Tutorial", "href": "https://docs.python.org", "body": "Learn Python"},
-            {"title": "Python Guide", "href": "https://realpython.com", "body": "A comprehensive guide"},
-        ]
-        with patch("searchlight.search.ddgs_backend.asyncio.to_thread") as mock_thread:
-            mock_thread.return_value = mock_results
-            be = DDGSBackend()
-            results = await be.search("Python tutorial", max_results=2)
-
-        assert len(results) == 2
-        assert results[0].title == "Python Tutorial"
-        assert results[0].source == "ddgs:auto"
-
-    @pytest.mark.asyncio
-    async def test_search_failover(self):
-        call_count = 0
-
-        def mock_to_thread(fn, *args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                raise ConnectionError("Network error")
-            return [{"title": "Result", "href": "https://example.com", "body": "OK"}]
-
-        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", side_effect=mock_to_thread):
-            be = DDGSBackend(preferred_backend="auto")
-            results = await be.search("test query")
-
-        assert len(results) == 1
-        assert call_count == 2
-
-    @pytest.mark.asyncio
-    async def test_search_all_fail(self):
-        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", side_effect=ConnectionError("fail")):
-            be = DDGSBackend()
-            with pytest.raises(SearchError, match="All"):
-                await be.search("test query")
-
-    @pytest.mark.asyncio
-    async def test_is_available(self):
-        be = DDGSBackend()
-        assert await be.is_available() is True
-
-    @pytest.mark.asyncio
-    async def test_health_check_uses_httpx(self):
-        """Health check should use httpx.head, not ddgs search."""
-        import httpx as real_httpx
-
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-
-        mock_client = AsyncMock()
-        mock_client.head = AsyncMock(return_value=mock_response)
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=None)
-
-        with patch.object(real_httpx, "AsyncClient", return_value=mock_client):
-            be = DDGSBackend()
-            results = await be.health_check()
-
-        assert "duckduckgo" in results
-        assert "bing" in results
-        assert "google" in results
-        assert results["duckduckgo"] == "ok"
-
-    @pytest.mark.asyncio
-    async def test_search_empty_results(self):
-        with patch("searchlight.search.ddgs_backend.asyncio.to_thread", return_value=[]):
-            be = DDGSBackend()
-            results = await be.search("obscure query")
-        assert results == []
 
 
 # ─── NativeBackend Tests ────────────────────────────────────────────
@@ -136,7 +34,6 @@ class TestNativeBackend:
 
     def test_invalid_backend(self):
         from searchlight.search.native import NativeBackend
-        import pytest
         with pytest.raises(ValueError, match="Unknown backend"):
             NativeBackend(preferred_backend="invalid")
 
@@ -268,8 +165,10 @@ class TestNativeBackend:
         from searchlight.search.native import NativeBackend
         be = NativeBackend(preferred_backend="auto")
         chain = be._build_failover_chain("Python asyncio")
-        assert chain[0][0] == "bing_intl"
-        assert chain[1][0] == "baidu"
+        assert chain[0][0] == "brave"
+        assert chain[1][0] == "duckduckgo"
+        assert chain[2][0] == "bing_intl"
+        assert chain[3][0] == "baidu"
 
     def test_build_failover_chain_auto_chinese(self):
         from searchlight.search.native import NativeBackend
@@ -284,3 +183,147 @@ class TestNativeBackend:
         chain = be._build_failover_chain("anything")
         assert len(chain) == 1
         assert chain[0][0] == "bing_intl"
+
+    # ─── Yandex Engine Tests ──────────────────────────────────────────
+
+    def test_parse_yandex_html(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body><ul class="serp-list">
+            <li class="serp-item">
+                <h3><a href="https://example.com/python">Python Asyncio Tutorial</a></h3>
+                <div class="text">Learn asyncio in Python step by step</div>
+            </li>
+            <li class="serp-item">
+                <h3><a href="https://example.com/realpython">Real Python Async</a></h3>
+                <div class="text">Complete guide to async programming</div>
+            </li>
+        </ul></body></html>'''
+        results = be._parse_yandex_html(html)
+        assert len(results) == 2
+        assert results[0]["title"] == "Python Asyncio Tutorial"
+        assert results[0]["url"] == "https://example.com/python"
+        assert results[0]["snippet"] == "Learn asyncio in Python step by step"
+
+    def test_parse_yandex_html_empty(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        results = be._parse_yandex_html("<html><body></body></html>")
+        assert results == []
+
+    def test_build_failover_chain_specific_yandex(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="yandex")
+        chain = be._build_failover_chain("anything")
+        assert len(chain) == 1
+        assert chain[0][0] == "yandex"
+
+    def test_available_backends_includes_yandex(self):
+        from searchlight.search.native import NativeBackend
+        assert "yandex" in NativeBackend.AVAILABLE_BACKENDS
+
+    # ─── Brave Engine Tests ───────────────────────────────────────────
+
+    def test_parse_brave_html(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body>
+            <div data-type="web">
+                <a href="https://example.com/python"><div class="title">Python Asyncio Tutorial</div></a>
+                <div class="snippet"><div class="content">Learn asyncio in Python step by step</div></div>
+            </div>
+            <div data-type="web">
+                <a href="https://example.com/realpython"><div class="title">Real Python Async</div></a>
+                <div class="snippet"><div class="content">Complete guide to async programming</div></div>
+            </div>
+        </body></html>'''
+        results = be._parse_brave_html(html)
+        assert len(results) == 2
+        assert results[0]["title"] == "Python Asyncio Tutorial"
+        assert results[0]["url"] == "https://example.com/python"
+        assert results[0]["snippet"] == "Learn asyncio in Python step by step"
+
+    def test_parse_brave_html_empty(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        results = be._parse_brave_html("<html><body></body></html>")
+        assert results == []
+
+    def test_build_failover_chain_specific_brave(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="brave")
+        chain = be._build_failover_chain("anything")
+        assert len(chain) == 1
+        assert chain[0][0] == "brave"
+
+    def test_build_failover_chain_auto_english_includes_brave(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="auto")
+        chain = be._build_failover_chain("Python asyncio")
+        engine_names = [c[0] for c in chain]
+        assert "brave" in engine_names
+
+    def test_available_backends_includes_brave(self):
+        from searchlight.search.native import NativeBackend
+        assert "brave" in NativeBackend.AVAILABLE_BACKENDS
+
+    # ─── DuckDuckGo Engine Tests ────────────────────────────────────────
+
+    def test_parse_duckduckgo_html(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body>
+            <div class="body">
+                <a class="result__a" href="https://example.com/python">Python Asyncio Tutorial</a>
+                <a class="result__snippet">Learn asyncio in Python step by step</a>
+            </div>
+            <div class="body">
+                <a class="result__a" href="https://example.com/realpython">Real Python Async</a>
+                <a class="result__snippet">Complete guide to async programming</a>
+            </div>
+        </body></html>'''
+        results = be._parse_duckduckgo_html(html)
+        assert len(results) == 2
+        assert results[0]["title"] == "Python Asyncio Tutorial"
+        assert results[0]["url"] == "https://example.com/python"
+        assert results[0]["snippet"] == "Learn asyncio in Python step by step"
+
+    def test_parse_duckduckgo_html_filters_internal_urls(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        html = '''<html><body>
+            <div class="body">
+                <a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad Result</a>
+            </div>
+            <div class="body">
+                <a class="result__a" href="https://example.com/real">Good Result</a>
+                <a class="result__snippet">Good content</a>
+            </div>
+        </body></html>'''
+        results = be._parse_duckduckgo_html(html)
+        assert len(results) == 1
+        assert results[0]["title"] == "Good Result"
+
+    def test_parse_duckduckgo_html_empty(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend()
+        results = be._parse_duckduckgo_html("<html><body></body></html>")
+        assert results == []
+
+    def test_build_failover_chain_specific_duckduckgo(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="duckduckgo")
+        chain = be._build_failover_chain("anything")
+        assert len(chain) == 1
+        assert chain[0][0] == "duckduckgo"
+
+    def test_build_failover_chain_auto_english_includes_duckduckgo(self):
+        from searchlight.search.native import NativeBackend
+        be = NativeBackend(preferred_backend="auto")
+        chain = be._build_failover_chain("Python asyncio")
+        engine_names = [c[0] for c in chain]
+        assert "duckduckgo" in engine_names
+
+    def test_available_backends_includes_duckduckgo(self):
+        from searchlight.search.native import NativeBackend
+        assert "duckduckgo" in NativeBackend.AVAILABLE_BACKENDS

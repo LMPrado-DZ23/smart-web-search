@@ -6,11 +6,10 @@ import logging
 import sys
 
 
-def setup_logging(verbose: bool = False) -> None:
+def setup_logging(level: str = "WARNING") -> None:
     """Configure logging for Searchlight."""
-    level = logging.DEBUG if verbose else logging.WARNING
     logging.basicConfig(
-        level=level,
+        level=getattr(logging, level.upper(), logging.WARNING),
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
         stream=sys.stderr,

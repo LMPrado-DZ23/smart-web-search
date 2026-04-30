@@ -15,18 +15,25 @@ from searchlight.cache.sqlite import SearchCache
 from searchlight.config import load_config, SearchlightConfig
 from searchlight.processing.filter import filter_results, deduplicate
 from searchlight.processing.truncator import truncate_content, truncate_markdown
-from searchlight.reader.fetcher import fetch_page, is_valid_url
+from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_valid_url
 from searchlight.reader.extractor import extract_content
 from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.native import NativeBackend
 from searchlight.security.sanitizer import sanitize_query
+from searchlight.sites_library import (
+    enhance_query,
+    boost_results,
+    record_domain_read,
+    generate_instructions,
+    get_qsl_stats,
+)
 from searchlight.utils.logger import setup_logging
 
 logger = logging.getLogger("searchlight")
 
 mcp = FastMCP(
     "searchlight",
-    instructions="Free web search for AI coding tools. Use web_search to find information, web_read to read page content.",
+    instructions=generate_instructions(),
 )
 
 # ─── Global State ───────────────────────────────────────────────────────────
@@ -264,6 +271,12 @@ async def web_search(
         # Sanitize query
         query, was_truncated = sanitize_query(query)
 
+        # Quality Site Library: enhance query with authoritative keywords
+        original_query = query
+        query, matched_categories = enhance_query(query)
+        if matched_categories:
+            logger.info(f"QSL: enhanced query with categories: {matched_categories}")
+
         # Ensure reachability probe has run (so auto chain is correct even on cache hit)
         native = _get_native_backend()
         if native._reachability_cache is None:
@@ -305,7 +318,11 @@ async def web_search(
         results = deduplicate(results)
         results = filter_results(results)
 
-        # Re-rank after dedup/filter
+        # Quality Site Library: boost results from quality domains
+        if matched_categories:
+            results = boost_results(results, matched_categories)
+
+        # Re-rank after dedup/filter/boost
         for i, r in enumerate(results):
             r.rank = i + 1
 
@@ -383,8 +400,27 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
 
     if not extracted.success or not extracted.text:
         if extracted.quality_report and extracted.quality_report.is_js_rendered:
-            return f"## Error\n\nCould not extract content from {url}. This is a JavaScript-rendered page that requires browser rendering."
+            # Try Jina AI Reader proxy for JS-rendered pages
+            try:
+                jina_page = await fetch_via_jina(url)
+                if jina_page.is_success and jina_page.html and len(jina_page.html.strip()) > 50:
+                    return (
+                        f"## {extracted.title or 'Page Content'}\n\n"
+                        f"> URL: {page.url} | Method: jina-proxy | cache:MISS\n\n"
+                        f"{jina_page.html[:max_length]}"
+                    )
+            except Exception as jina_err:
+                logger.debug(f"Jina proxy failed for {url}: {jina_err}")
+            return f"## Error\n\nCould not extract content from {url}. This is a JavaScript-rendered page. Tried browser proxy without success."
         return f"## Error\n\nCould not extract content from {url}. The page may require JavaScript rendering."
+
+    # Quality Site Library: auto-learn from high-quality reads
+    domain = _extract_domain(url)
+    if extracted.quality_report and extracted.quality_report.overall > 0:
+        try:
+            record_domain_read(domain, extracted.quality_report.overall)
+        except Exception:
+            pass  # auto-learning is non-critical
 
     if mode == "preview":
         from searchlight.reader.extractor import extract_preview
@@ -575,6 +611,7 @@ async def search_config(action: str, backend: str | None = None) -> str:
                 f"{e}({'ok' if reachability.get(e, False) else 'unreachable'})"
                 for e in NativeBackend._ENGINE_ENDPOINTS
             )
+        qsl_stats = get_qsl_stats()
         return (
             f"## Searchlight v4.0\n\n"
             f"- **Native Backend**: {native._preferred}\n"
@@ -584,6 +621,9 @@ async def search_config(action: str, backend: str | None = None) -> str:
             f"- Entries: {cache_stats['entries']}\n"
             f"- Size: {cache_stats['total_size_mb']} MB\n"
             f"- TTL: {cfg.cache_ttl_hours}h\n\n"
+            f"### Quality Site Library\n"
+            f"- Categories: {qsl_stats['categories']} | Sites: {qsl_stats['total_sites']} | Auto-learned: {qsl_stats['auto_added']}\n"
+            f"- Tracked domains: {qsl_stats['tracked_domains']}\n\n"
             f"### Statistics\n"
             f"- Searches: {_stats.total_searches} | Cache hits: {_stats.cache_hits} ({_stats.cache_hit_rate}) | Errors: {_stats.errors}\n"
             f"- Avg latency: {_stats.avg_latency_ms:.0f}ms\n"

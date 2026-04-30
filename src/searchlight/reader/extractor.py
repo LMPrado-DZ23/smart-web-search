@@ -41,26 +41,6 @@ class QualityReport:
 
 
 @dataclass
-class QualityReport:
-    overall: float
-    density: float
-    structure: float
-    noise_free: float
-    complete: float
-    html_clean: float
-    is_js_rendered: bool = False
-
-    def __str__(self) -> str:
-        if self.is_js_rendered:
-            return "N/A (JavaScript-rendered page. Content requires browser rendering.)"
-        return (
-            f"{self.overall:.0%} "
-            f"(density: {self.density:.0%}, structure: {self.structure:.0%}, "
-            f"clean: {self.noise_free:.0%}, complete: {self.complete:.0%})"
-        )
-
-
-@dataclass
 class ExtractedContent:
     title: str
     text: str
