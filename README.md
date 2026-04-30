@@ -19,14 +19,22 @@ Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and a
 
 ## Installation
 
+### Option 1: PyPI (Recommended)
+
 ```bash
-pip install searchlight
+pip install searchlight-mcp
 ```
 
 Or with uv:
 
 ```bash
-uv pip install searchlight
+uv pip install searchlight-mcp
+```
+
+### Option 2: Install from GitHub
+
+```bash
+pip install git+https://github.com/McKenzieIT/smart-web-search.git
 ```
 
 ## Quick Start — One-Click MCP Setup
@@ -130,6 +138,64 @@ Any MCP-compatible tool can use this configuration:
 ```
 
 Restart your AI tool after adding the config. Searchlight's 4 tools are immediately available.
+
+## Agent Prompts — Teach Your AI to Search Well
+
+After installing searchlight, paste the appropriate prompt into your agent's system prompt or custom instructions so it knows **when and how to search**.
+
+### Claude Code
+
+Add to your `CLAUDE.md` or project `.claude/instructions.md`:
+
+```markdown
+## Web Search Guidelines
+- Use `web_search` to find documentation, error solutions, current events, and comparisons.
+- Use `web_read` to extract detailed content from a specific URL.
+- Use `web_search_and_read` for deep research that requires reading multiple pages.
+- For quick lookups, `web_search` alone is sufficient — no need to read every result.
+- Use `time_range="month"` or `"week"` for current events or recent changes.
+- Use `mode="preview"` to check if a page is relevant before reading the full content.
+- The Quality Site Library automatically prioritizes authoritative sources for AI/developer topics.
+```
+
+### Cursor
+
+Add to `.cursorrules` or Cursor's custom instructions:
+
+```markdown
+## Web Search
+When you need current information, documentation, or solutions not in your training data:
+- Use `web_search(query)` to find relevant results quickly.
+- Use `web_read(url)` to read a specific page's content.
+- Use `web_search_and_read(query)` for comprehensive research.
+- Prefer `web_search` for quick answers; use `web_search_and_read` for in-depth analysis.
+- Use `time_range="month"` for recent information.
+```
+
+### VS Code Copilot
+
+Add to `.github/copilot-instructions.md`:
+
+```markdown
+## Web Search
+- `web_search(query)`: Find information on the web. Returns titles, URLs, snippets.
+- `web_read(url)`: Read a web page's content as Markdown.
+- `web_search_and_read(query)`: Search and read top results in one call.
+- Use web_search as the first choice. Use web_search_and_read for research tasks.
+- Use time_range parameter for current events.
+```
+
+### Windsurf
+
+Add to `.windsurfrules`:
+
+```markdown
+## Web Search
+- Use web_search to find docs, error solutions, and current info.
+- Use web_read to extract content from specific URLs.
+- Use web_search_and_read for deep research.
+- The searchlight MCP server auto-boosts results from authoritative AI/developer sources.
+```
 
 ## MCP Tools
 
@@ -292,6 +358,14 @@ searchlight/
 └── utils/
     ├── logger.py          # Logging setup
     └── health.py          # Backend health checks
+```
+
+## Publishing
+
+```bash
+pip install build twine
+python -m build
+twine upload dist/*
 ```
 
 ## Development

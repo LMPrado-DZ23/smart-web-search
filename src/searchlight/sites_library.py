@@ -326,14 +326,26 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
 
 
 def generate_instructions() -> str:
-    """Generate MCP instructions text including QSL guidance."""
+    """Generate MCP instructions text including QSL guidance and usage strategy."""
     sites = load_sites()
     categories = sites.get("categories", {})
 
     base = (
-        "Free web search for AI coding tools. "
-        "Use web_search to find information, web_read to read page content. "
-        "The Quality Site Library auto-enhances queries with authoritative sources.\n\n"
+        "Free web search MCP server. 4 tools: web_search, web_read, web_search_and_read, search_config.\n\n"
+        "## When to use each tool:\n"
+        "- **web_search**: First choice for finding info. Returns titles, URLs, snippets. Fast (<1s).\n"
+        "- **web_read**: Read a specific URL's content as Markdown. Use when you have a URL or need detailed page content.\n"
+        "- **web_search_and_read**: Search + read top results in one call. Best for deep research or comparisons.\n"
+        "- **search_config**: Check engine health, switch backend, view stats.\n\n"
+        "## Search strategy:\n"
+        "- For quick lookups: web_search alone is sufficient.\n"
+        "- For detailed research: web_search first, then web_read the best results.\n"
+        "- For comprehensive answers: web_search_and_read (slower but thorough).\n"
+        "- Use mode='preview' in web_read to check page relevance before reading fully.\n"
+        "- Use time_range='month' or 'week' for current events.\n\n"
+        "## Quality Site Library:\n"
+        "Queries about AI/developer topics are auto-enhanced with authoritative keywords. "
+        "Results from quality domains (official docs, research papers) are boosted.\n\n"
         "Quality sources by topic:"
     )
 

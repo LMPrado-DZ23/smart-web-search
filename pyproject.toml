@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "searchlight"
-version = "4.0.0"
+name = "searchlight-mcp"
+version = "4.1.0"
 description = "Free, open-source web search MCP server for AI coding tools"
 readme = "README.md"
 license = "MIT"
