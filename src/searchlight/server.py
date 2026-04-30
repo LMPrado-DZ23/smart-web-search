@@ -1,4 +1,4 @@
-"""FastMCP Server for Searchlight v2.1 — web search MCP tools powered by ddgs."""
+"""FastMCP Server for Searchlight v4.0 — web search MCP tools powered by native HTTP."""
 
 from __future__ import annotations
 
@@ -9,16 +9,15 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-from fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP
 
 from searchlight.cache.sqlite import SearchCache
 from searchlight.config import load_config, SearchlightConfig
 from searchlight.processing.filter import filter_results, deduplicate
-from searchlight.processing.truncator import truncate_content
+from searchlight.processing.truncator import truncate_content, truncate_markdown
 from searchlight.reader.fetcher import fetch_page, is_valid_url
 from searchlight.reader.extractor import extract_content
 from searchlight.search.base import SearchError, SearchResult
-from searchlight.search.ddgs_backend import DDGSBackend
 from searchlight.search.native import NativeBackend
 from searchlight.security.sanitizer import sanitize_query
 from searchlight.utils.logger import setup_logging
@@ -34,7 +33,6 @@ mcp = FastMCP(
 
 _config: Optional[SearchlightConfig] = None
 _native: Optional[NativeBackend] = None
-_ddgs: Optional[DDGSBackend] = None
 _cache: Optional[SearchCache] = None
 
 
@@ -90,13 +88,6 @@ def _get_native_backend() -> NativeBackend:
     if _native is None:
         _native = NativeBackend(preferred_backend=_get_config().backend)
     return _native
-
-
-def _get_ddgs_backend() -> DDGSBackend:
-    global _ddgs
-    if _ddgs is None:
-        _ddgs = DDGSBackend(preferred_backend="yandex")
-    return _ddgs
 
 
 def _get_cache() -> SearchCache:
@@ -169,13 +160,27 @@ def _results_to_markdown(
 
 def _read_to_markdown(data: dict, max_length: int = 10000, cache_status: str = "MISS") -> str:
     """Render cached read data to Markdown."""
-    content = truncate_content(data["text"], max_length)
-    quality = data.get("quality_score", 0)
-    quality_label = f"{quality:.0%}" if quality > 0 else "N/A"
+    text = data["text"]
+    # Use section-aware truncation for markdown content
+    if "#" in text or "**" in text or "- " in text:
+        truncated_text, _ = truncate_markdown(text, max_length)
+    else:
+        truncated_text = truncate_content(text, max_length)
+
+    # Quality display
+    quality_report = data.get("quality_report")
+    if quality_report and isinstance(quality_report, dict):
+        from searchlight.reader.extractor import QualityReport
+        qr = QualityReport(**quality_report)
+        quality_label = str(qr)
+    else:
+        quality = data.get("quality_score", 0)
+        quality_label = f"{quality:.0%}" if quality > 0 else "N/A"
+
     return (
         f"## {data['title']}\n\n"
         f"> URL: {data['url']} | Method: {data['method']} | Quality: {quality_label} | cache:{cache_status}\n\n"
-        f"{content}"
+        f"{truncated_text}"
     )
 
 
@@ -221,28 +226,15 @@ async def _search_with_fallback(
     time_range: Optional[str] = None,
     backend_override: Optional[str] = None,
 ) -> tuple[list[SearchResult], str, int]:
-    """Search with NativeBackend primary, DDGSBackend fallback."""
+    """Search using NativeBackend with automatic failover across engines."""
     start = time.monotonic()
 
-    # Determine if override forces ddgs-only (backends NativeBackend doesn't support)
-    ddgs_only = backend_override not in NativeBackend.AVAILABLE_BACKENDS if backend_override else False
-
-    if not ddgs_only:
-        try:
-            native = _get_native_backend()
-            if backend_override and backend_override in NativeBackend.AVAILABLE_BACKENDS:
-                native = NativeBackend(preferred_backend=backend_override)
-            results = await native.search(query=query, max_results=max_results)
-            elapsed = int((time.monotonic() - start) * 1000)
-            return results, native.name, elapsed
-        except (SearchError, asyncio.TimeoutError):
-            pass  # fall through to ddgs
-
-    # Fallback to DDGS
-    ddgs = _get_ddgs_backend()
-    results = await ddgs.search(query=query, max_results=max_results)
+    native = _get_native_backend()
+    if backend_override:
+        native = NativeBackend(preferred_backend=backend_override)
+    results = await native.search(query=query, max_results=max_results)
     elapsed = int((time.monotonic() - start) * 1000)
-    return results, ddgs.name, elapsed
+    return results, native.name, elapsed
 
 
 # ─── MCP Tools ───────────────────────────────────────────────────────────────
@@ -256,7 +248,7 @@ async def web_search(
     time_range: str | None = None,
     backend: str | None = None,
 ) -> str:
-    """Search the web using multiple backends (auto/bing/duckduckgo/brave/google/yandex/yahoo).
+    """Search the web using multiple engines (Bing, Baidu, Yandex, Brave, DuckDuckGo).
 
     Use for: finding documentation, error solutions, current information, comparisons.
     Returns: Markdown-formatted results with titles, URLs, and snippets.
@@ -266,11 +258,17 @@ async def web_search(
         max_results: Number of results (1-20, default 10).
         language: Language code (zh, en, ja, etc.).
         time_range: Filter by recency: "day", "week", "month", "year".
-        backend: Override backend for this search (auto/bing/duckduckgo/brave/google/yandex/yahoo).
+        backend: Override backend for this search (auto/bing/bing_cn/baidu/yandex/brave/duckduckgo).
     """
     try:
         # Sanitize query
         query, was_truncated = sanitize_query(query)
+
+        # Ensure reachability probe has run (so auto chain is correct even on cache hit)
+        native = _get_native_backend()
+        if native._reachability_cache is None:
+            native._reachability_cache = await native._probe_reachability()
+            native._reachability_ts = time.monotonic()
 
         # Check cache (now returns dict or None)
         cache = _get_cache()
@@ -382,6 +380,8 @@ async def web_read(url: str, max_length: int = 10000) -> str:
     extracted = extract_content(page.html, url=url)
 
     if not extracted.success or not extracted.text:
+        if extracted.quality_report and extracted.quality_report.is_js_rendered:
+            return f"## Error\n\nCould not extract content from {url}. This is a JavaScript-rendered page that requires browser rendering."
         return f"## Error\n\nCould not extract content from {url}. The page may require JavaScript rendering."
 
     # Cache as structured data
@@ -392,6 +392,16 @@ async def web_read(url: str, max_length: int = 10000) -> str:
         "quality_score": extracted.quality_score,
         "url": page.url,
     }
+    if extracted.quality_report:
+        cache_data["quality_report"] = {
+            "overall": extracted.quality_report.overall,
+            "density": extracted.quality_report.density,
+            "structure": extracted.quality_report.structure,
+            "noise_free": extracted.quality_report.noise_free,
+            "complete": extracted.quality_report.complete,
+            "html_clean": extracted.quality_report.html_clean,
+            "is_js_rendered": extracted.quality_report.is_js_rendered,
+        }
     await cache.set(cache_key, cache_data)
 
     return _read_to_markdown(cache_data, max_length, cache_status="MISS")
@@ -423,6 +433,12 @@ async def web_search_and_read(
         backend: Override backend for this search.
     """
     max_read = min(max_read, max_results)
+
+    # Ensure reachability probe has run
+    native = _get_native_backend()
+    if native._reachability_cache is None:
+        native._reachability_cache = await native._probe_reachability()
+        native._reachability_ts = time.monotonic()
 
     # Step 1: Search
     try:
@@ -462,7 +478,7 @@ async def web_search_and_read(
                 extracted = extract_content(page.html, url=url)
                 if not extracted.success:
                     return url, "*Could not extract content*", extracted.method, 0.0, ""
-                content = truncate_content(extracted.text, max_length)
+                content, _ = truncate_markdown(extracted.text, max_length)
                 return url, content, extracted.method, extracted.quality_score, extracted.title
             except Exception as e:
                 return url, f"*Error: {e}*", "none", 0.0, ""
@@ -532,14 +548,22 @@ async def search_config(action: str, backend: str | None = None) -> str:
 
     if action == "status":
         native = _get_native_backend()
-        ddgs = _get_ddgs_backend()
         cache = _get_cache()
         cache_stats = await cache.stats()
         backend_usage = ", ".join(f"{k}({v})" for k, v in sorted(_stats.backend_usage.items()))
+        # Show reachability status
+        reachability = native._reachability_cache
+        if reachability is None:
+            engine_status = ", ".join(f"{e}(unchecked)" for e in NativeBackend._ENGINE_ENDPOINTS)
+        else:
+            engine_status = ", ".join(
+                f"{e}({'ok' if reachability.get(e, False) else 'unreachable'})"
+                for e in NativeBackend._ENGINE_ENDPOINTS
+            )
         return (
-            f"## Searchlight v3.0\n\n"
-            f"- **Native Backend**: {native._preferred} (primary)\n"
-            f"- **DDGS Backend**: {ddgs._current_backend} (fallback)\n"
+            f"## Searchlight v4.0\n\n"
+            f"- **Native Backend**: {native._preferred}\n"
+            f"- **Engine status**: {engine_status}\n"
             f"- **Max content**: {cfg.max_content_length:,} chars\n\n"
             f"### Cache\n"
             f"- Entries: {cache_stats['entries']}\n"
@@ -555,13 +579,11 @@ async def search_config(action: str, backend: str | None = None) -> str:
     elif action == "set_backend":
         if not backend:
             return "## Error\n\nBackend name required."
-        global _native, _ddgs
+        global _native
         if backend in NativeBackend.AVAILABLE_BACKENDS:
             _native = NativeBackend(preferred_backend=backend)
-        elif backend in DDGSBackend.AVAILABLE_BACKENDS:
-            _ddgs = DDGSBackend(preferred_backend=backend)
         else:
-            return f"## Error\n\nUnknown backend: {backend}"
+            return f"## Error\n\nUnknown backend: {backend}. Available: {NativeBackend.AVAILABLE_BACKENDS}"
         cfg.backend = backend
         return f"## Backend Changed\n\nDefault backend set to **{cfg.backend}**."
 
@@ -572,11 +594,8 @@ async def search_config(action: str, backend: str | None = None) -> str:
 
     elif action == "health_check":
         native = _get_native_backend()
-        native_health = await native.health_check()
-        ddgs = _get_ddgs_backend()
-        ddgs_health = await ddgs.health_check()
-        all_health = {**native_health, **{f"ddgs:{k}": v for k, v in ddgs_health.items()}}
-        rows = "\n".join(f"| {k} | {v} |" for k, v in all_health.items())
+        health = await native.health_check()
+        rows = "\n".join(f"| {k} | {v} |" for k, v in health.items())
         return f"## Backend Health Check\n\n| Engine | Status |\n|--------|--------|\n{rows}"
 
     else:
