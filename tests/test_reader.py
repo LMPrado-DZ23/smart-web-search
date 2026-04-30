@@ -67,23 +67,50 @@ class TestExtractor:
         assert result.quality_score == 0.0
 
 
-class TestQualityScore:
+class TestQualityReport:
     def test_empty_text(self):
-        assert _quality_score("") == 0.0
+        from searchlight.reader.extractor import _assess_quality
+        report = _assess_quality("")
+        assert report.overall == 0.0
+        assert report.is_js_rendered is False
 
-    def test_short_text(self):
-        score = _quality_score("Hello")
-        assert 0.0 <= score <= 1.0
-
-    def test_long_structured_text(self):
-        text = "A" * 300 + "\n\n" + "B" * 300
-        score = _quality_score(text)
-        assert score > 0.5
+    def test_long_structured_markdown(self):
+        from searchlight.reader.extractor import _assess_quality
+        text = "# Title\n\n## Section 1\n\n" + "A" * 300 + "\n\n## Section 2\n\n" + "B" * 300 + "\n\n- item 1\n- item 2"
+        report = _assess_quality(text)
+        assert report.overall > 0.6
+        assert report.density > 0.5
+        assert report.structure > 0.3
+        assert report.complete > 0.5
 
     def test_html_residue_penalty(self):
+        from searchlight.reader.extractor import _assess_quality
         text = "Good text" + "<div>" * 10
-        score = _quality_score(text)
-        assert score < 0.5
+        report = _assess_quality(text)
+        assert report.html_clean < 0.5
+
+    def test_noisy_text_penalty(self):
+        from searchlight.reader.extractor import _assess_quality
+        text = "cookie consent gdpr subscribe newsletter navigation menu accept privacy policy " * 20
+        report = _assess_quality(text)
+        assert report.noise_free < 0.5
+
+    def test_js_rendered_detection(self):
+        from searchlight.reader.extractor import _assess_quality
+        report = _assess_quality("Loading...", html='<html><body><div id="__NEXT_DATA__">')
+        assert report.is_js_rendered is True
+
+    def test_quality_report_to_str(self):
+        from searchlight.reader.extractor import _assess_quality
+        report = _assess_quality("Some decent text here with enough content to score above zero.")
+        s = str(report)
+        assert "%" in s
+        assert "density:" in s
+
+    def test_short_text_scores_low(self):
+        from searchlight.reader.extractor import _assess_quality
+        report = _assess_quality("Hi")
+        assert report.overall < 0.5
 
 
 class TestSSLRetry:
