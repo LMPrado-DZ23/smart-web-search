@@ -345,18 +345,20 @@ async def web_search(
 
 
 @mcp.tool()
-async def web_read(url: str, max_length: int = 10000) -> str:
+async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str:
     """Read and extract main content from a web page.
 
     Use for: getting detailed content from a specific URL.
-    Returns: Clean text extracted from the page (not raw HTML).
+    Returns: Clean Markdown extracted from the page (not raw HTML).
 
     Extraction uses trafilatura -> readability -> BeautifulSoup fallback chain.
-    Content is truncated to max_length characters at paragraph boundaries.
+    For token efficiency, prefer mode="preview" first to check page relevance,
+    then mode="full" to read specific pages in detail.
 
     Args:
         url: URL to read.
         max_length: Maximum characters to return (default 10000).
+        mode: "preview" (title + headings + first paragraphs) or "full" (complete content).
     """
     if not is_valid_url(url):
         return f'## Error\n\nInvalid URL: "{url}". Please provide a valid HTTP/HTTPS URL.'
@@ -383,6 +385,19 @@ async def web_read(url: str, max_length: int = 10000) -> str:
         if extracted.quality_report and extracted.quality_report.is_js_rendered:
             return f"## Error\n\nCould not extract content from {url}. This is a JavaScript-rendered page that requires browser rendering."
         return f"## Error\n\nCould not extract content from {url}. The page may require JavaScript rendering."
+
+    if mode == "preview":
+        from searchlight.reader.extractor import extract_preview
+        preview_text = extract_preview(extracted.text, max_chars=min(max_length, 1500))
+        qr = extracted.quality_report
+        quality_label = str(qr) if qr else f"{extracted.quality_score:.0%}"
+        import re
+        sections = re.findall(r'^## ', extracted.text, re.MULTILINE)
+        return (
+            f"## {extracted.title}\n\n"
+            f"> URL: {page.url} | Method: {extracted.method} | Sections: {len(sections)} | Quality: {quality_label}\n\n"
+            f"{preview_text}"
+        )
 
     # Cache as structured data
     cache_data = {

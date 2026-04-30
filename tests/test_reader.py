@@ -196,3 +196,28 @@ class TestSSLRetry:
             from searchlight.reader.fetcher import fetch_page
             with pytest.raises(httpx.ConnectError):
                 await fetch_page("https://nonexistent.example.com")
+
+
+class TestExtractPreview:
+    def test_preview_extracts_headings_and_first_paragraphs(self):
+        from searchlight.reader.extractor import extract_preview
+        markdown = "# Page Title\n\n## Introduction\n\nFirst para of intro.\n\nSecond para of intro.\n\n## Architecture\n\nFirst para of architecture.\n\n## Conclusion\n\n" + "X" * 500
+        preview = extract_preview(markdown, max_chars=800)
+        assert "# Page Title" in preview
+        assert "## Introduction" in preview
+        assert "First para of intro" in preview
+        assert "Second para of intro" not in preview
+        assert "## Architecture" in preview
+
+    def test_preview_no_headings(self):
+        from searchlight.reader.extractor import extract_preview
+        text = "Just plain text without any headings at all. " * 50
+        preview = extract_preview(text, max_chars=500)
+        assert len(preview) <= 600
+
+    def test_preview_respects_max_chars(self):
+        from searchlight.reader.extractor import extract_preview
+        sections = [f"## Section {i}\n\n" + "A" * 200 for i in range(20)]
+        text = "# Title\n\n" + "\n\n".join(sections)
+        preview = extract_preview(text, max_chars=500)
+        assert len(preview) <= 700

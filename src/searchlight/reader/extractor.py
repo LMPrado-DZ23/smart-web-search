@@ -212,3 +212,35 @@ def _fallback_title(html: str) -> str:
     except Exception:
         pass
     return ""
+
+
+def extract_preview(markdown: str, max_chars: int = 800) -> str:
+    """Extract a preview from Markdown: title + headings + first paragraph per section."""
+    if not markdown:
+        return ""
+
+    lines = markdown.split("\n")
+    parts = []
+    first_para_added = False
+    current_len = 0
+
+    for line in lines:
+        if line.startswith("## ") and not line.startswith("### "):
+            first_para_added = False
+            if current_len + len(line) + 1 <= max_chars:
+                parts.append(line)
+                current_len += len(line) + 1
+            else:
+                break
+        elif line.startswith("# ") and not parts:
+            parts.append(line)
+            current_len += len(line) + 1
+        elif line.strip() and not first_para_added and not line.startswith("#"):
+            if current_len + len(line) + 1 <= max_chars:
+                parts.append(line)
+                current_len += len(line) + 1
+                first_para_added = True
+            else:
+                break
+
+    return "\n".join(parts)
