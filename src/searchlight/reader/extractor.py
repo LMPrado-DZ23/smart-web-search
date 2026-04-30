@@ -67,6 +67,7 @@ class ExtractedContent:
     method: str  # "trafilatura" | "readability" | "beautifulsoup" | "failed"
     success: bool = True
     quality_score: float = 0.0
+    quality_report: "QualityReport | None" = None
 
 
 def _assess_quality(text: str, html: str = "") -> "QualityReport":
@@ -120,68 +121,71 @@ def _quality_score(text: str) -> float:
 
 
 def extract_content(html: str, url: str = "") -> ExtractedContent:
-    """Extract main content from HTML. Tries trafilatura first, falls back to readability + BS4."""
+    """Extract main content from HTML as Markdown."""
 
-    # Method 1: trafilatura
+    # Method 1: trafilatura (markdown mode)
     try:
-        result = trafilatura.extract(html, url=url, include_links=True, favor_precision=True)
+        result = trafilatura.extract(html, url=url, include_links=True, favor_precision=True, output_format="markdown")
         if result and len(result.strip()) > 100:
             metadata = trafilatura.extract(html, url=url, output_format="json")
             title = ""
             if metadata:
                 import json
-
                 try:
                     meta = json.loads(metadata)
                     title = meta.get("title", "")
                 except (json.JSONDecodeError, TypeError):
                     pass
             text = result.strip()
+            qreport = _assess_quality(text, html=html)
             return ExtractedContent(
                 title=title or _fallback_title(html),
                 text=text,
                 method="trafilatura",
                 success=True,
-                quality_score=_quality_score(text),
+                quality_score=qreport.overall,
+                quality_report=qreport,
             )
     except Exception as e:
         logger.debug(f"trafilatura extraction failed: {e}")
 
-    # Method 2: readability + BeautifulSoup
+    # Method 2: readability + markdownify
     try:
         doc = Document(html)
         title = doc.title()
         summary_html = doc.summary()
-        soup = BeautifulSoup(summary_html, "lxml")
-        text = soup.get_text(separator="\n", strip=True)
-        if text and len(text.strip()) > 50:
-            text = text.strip()
+        from markdownify import markdownify as md_convert
+        text = md_convert(summary_html, heading_style="ATX", strip=["img"]).strip()
+        if text and len(text) > 50:
+            qreport = _assess_quality(text, html=html)
             return ExtractedContent(
                 title=title,
                 text=text,
                 method="readability",
                 success=True,
-                quality_score=_quality_score(text),
+                quality_score=qreport.overall,
+                quality_report=qreport,
             )
     except Exception as e:
         logger.debug(f"readability extraction failed: {e}")
 
-    # Method 3: Plain BeautifulSoup fallback
+    # Method 3: BS4 cleanup + markdownify
     try:
         soup = BeautifulSoup(html, "lxml")
         for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
             tag.decompose()
-        text = soup.get_text(separator="\n", strip=True)
-        lines = [line for line in text.splitlines() if line.strip()]
-        text = "\n".join(lines)
+        cleaned_html = str(soup)
+        from markdownify import markdownify as md_convert
+        text = md_convert(cleaned_html, heading_style="ATX", strip=["img"]).strip()
         if text:
-            text = text.strip()
+            qreport = _assess_quality(text, html=html)
             return ExtractedContent(
                 title=_fallback_title(html),
                 text=text,
                 method="beautifulsoup",
                 success=True,
-                quality_score=_quality_score(text),
+                quality_score=qreport.overall,
+                quality_report=qreport,
             )
     except Exception as e:
         logger.debug(f"BeautifulSoup fallback failed: {e}")
@@ -192,6 +196,7 @@ def extract_content(html: str, url: str = "") -> ExtractedContent:
         method="failed",
         success=False,
         quality_score=0.0,
+        quality_report=_assess_quality("", html=html),
     )
 
 

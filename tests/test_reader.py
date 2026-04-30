@@ -67,6 +67,50 @@ class TestExtractor:
         assert result.quality_score == 0.0
 
 
+class TestExtractorMarkdown:
+    def test_trafilatura_produces_markdown(self):
+        html = """
+        <html><body><article>
+        <h1>Title</h1>
+        <h2>Section 1</h2>
+        <p>Hello <strong>world</strong>. This is a test article with enough content to pass trafilatura extraction threshold.</p>
+        <h2>Section 2</h2>
+        <ul><li>item 1</li><li>item 2</li></ul>
+        <p>Additional paragraph to ensure we have more than one hundred characters in this document for proper extraction.</p>
+        </article></body></html>
+        """
+        result = extract_content(html, url="https://example.com")
+        assert result.success is True
+        assert result.method == "trafilatura"
+        assert "**" in result.text or "##" in result.text
+
+    def test_markdown_output_has_headings(self):
+        html = """
+        <html><body><article>
+        <h1>Main Title</h1>
+        <h2>First Section</h2>
+        <p>Content paragraph with enough text for trafilatura extraction to work properly.</p>
+        <h2>Second Section</h2>
+        <p>More content in the second section of this test article document.</p>
+        </article></body></html>
+        """
+        result = extract_content(html, url="https://example.com")
+        assert result.success is True
+        assert "##" in result.text or "**" in result.text
+
+    def test_quality_report_attached(self):
+        html = """
+        <html><body><article>
+        <h1>Title</h1>
+        <p>Content with enough length to pass quality checks and score above zero.</p>
+        </article></body></html>
+        """
+        result = extract_content(html, url="https://example.com")
+        assert result.success is True
+        assert result.quality_report is not None
+        assert result.quality_report.overall > 0
+
+
 class TestQualityReport:
     def test_empty_text(self):
         from searchlight.reader.extractor import _assess_quality
