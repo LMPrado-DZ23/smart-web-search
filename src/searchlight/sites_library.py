@@ -67,16 +67,32 @@ DEFAULT_SITES_DATA: dict[str, Any] = {
                 {"domain": "developers.llamaindex.ai", "name": "LlamaIndex Docs", "type": "Docs", "add_keywords": ["llamaindex"], "boost": True},
             ],
         },
+        "skills": {
+            "name": "Agent Skills & Plugins",
+            "keywords": [
+                "skill", "claude skill", "agent skill", "skills", "plugin",
+                "skill.sh", "awesome skill", "gstack", "superpowers",
+            ],
+            "sites": [
+                {"domain": "skills.sh", "name": "Skills.sh Directory", "type": "Directory", "add_keywords": ["agent skills directory"], "boost": True},
+                {"domain": "github.com/anthropics/skills", "name": "Anthropic Official Skills", "type": "GitHub", "add_keywords": ["anthropic skills"], "boost": True},
+                {"domain": "github.com/VoltAgent/awesome-agent-skills", "name": "Awesome Agent Skills", "type": "GitHub", "add_keywords": ["awesome agent skills"], "boost": True},
+                {"domain": "github.com/obra/superpowers", "name": "Superpowers (gstack)", "type": "GitHub", "add_keywords": ["gstack superpowers"], "boost": True},
+                {"domain": "github.com/agentskills/agentskills", "name": "Agent Skills Spec", "type": "GitHub", "add_keywords": ["agent skills specification"], "boost": True},
+            ],
+        },
         "anthropic": {
             "name": "Anthropic Ecosystem",
             "keywords": [
                 "anthropic", "claude", "claude code", "claude desktop", "claude api",
                 "cowork", "claude sonnet", "claude opus", "claude haiku",
+                "claude skill", "claude plugin",
             ],
             "sites": [
                 {"domain": "www.anthropic.com", "name": "Anthropic", "type": "Official", "add_keywords": ["anthropic"], "boost": True},
                 {"domain": "docs.anthropic.com", "name": "Anthropic Docs", "type": "Docs", "add_keywords": ["anthropic claude"], "boost": True},
                 {"domain": "status.anthropic.com", "name": "Anthropic Status", "type": "Official", "add_keywords": [], "boost": False},
+                {"domain": "github.com/anthropics/skills", "name": "Anthropic Skills", "type": "GitHub", "add_keywords": ["anthropic skills"], "boost": True},
             ],
         },
         "google_ai": {
@@ -291,6 +307,11 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
         "python.org": "python",
         "pypi.org": "python",
         "astral.sh": "python",
+        "github.com/anthropics/skills": "skills",
+        "github.com/VoltAgent": "skills",
+        "github.com/obra/superpowers": "skills",
+        "github.com/agentskills": "skills",
+        "skills.sh": "skills",
         "github.com": "dev_tools",
         "docker.com": "dev_tools",
         "kubernetes.io": "dev_tools",
