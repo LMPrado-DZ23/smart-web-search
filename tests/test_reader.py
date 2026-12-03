@@ -3,7 +3,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from searchlight.reader.fetcher import is_valid_url, FetchedPage
+from searchlight.reader.fetcher import is_valid_url, is_onion_url, is_safe_public_url, FetchedPage
 from searchlight.reader.extractor import extract_content, _quality_score
 
 
@@ -14,6 +14,18 @@ class TestFetcher:
         assert is_valid_url("ftp://files.example.com") is False
         assert is_valid_url("not-a-url") is False
         assert is_valid_url("") is False
+
+    def test_onion_requires_explicit_opt_in(self):
+        onion = "http://exampleexampleexampleexampleexampleexampleexampleexample.onion"
+        assert is_onion_url(onion) is True
+        assert is_safe_public_url(onion) is False
+        assert is_safe_public_url(onion, allow_onion=True) is True
+
+    def test_private_destinations_are_blocked(self):
+        assert is_safe_public_url("http://127.0.0.1:8080") is False
+        assert is_safe_public_url("http://169.254.169.254/latest/meta-data") is False
+        assert is_safe_public_url("http://localhost/admin") is False
+        assert is_safe_public_url("https://example.com") is True
 
     def test_fetched_page_properties(self):
         page = FetchedPage(url="https://example.com", status_code=200, content_type="text/html", html="<p>hi</p>")
@@ -166,7 +178,7 @@ class TestSSLRetry:
 
         call_count = 0
 
-        async def mock_do_fetch(url, timeout, verify):
+        async def mock_do_fetch(url, timeout, verify, proxy=None):
             nonlocal call_count
             call_count += 1
             if call_count == 1 and verify is not False:
@@ -189,7 +201,7 @@ class TestSSLRetry:
         from unittest.mock import patch
         import httpx
 
-        async def mock_do_fetch(url, timeout, verify):
+        async def mock_do_fetch(url, timeout, verify, proxy=None):
             raise httpx.ConnectError("DNS resolution failed")
 
         with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):

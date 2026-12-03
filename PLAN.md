@@ -1,0 +1,51 @@
+# Searchlight Global Research Platform
+
+## Goal
+
+Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web pública e fontes `.onion` públicas via Tor opcional, com resultados rastreáveis, leitura profunda e resiliência operacional.
+
+## Scope and safety boundary
+
+- In scope: HTTP/HTTPS público, proxy Tor local explicitamente habilitado, múltiplos motores, RRF, reranking opcional, deep research, cache e observabilidade.
+- Out of scope: bypass de login, paywall, CAPTCHA, malware, credenciais, rede interna, SSRF e crawling ilimitado.
+- Security invariant: nenhuma URL externa poderá alcançar loopback, metadata endpoint ou rede privada.
+
+## Slices
+
+| ID | Status | Acceptance | Verification |
+|---|---|---|---|
+| F1 | ✅ | Baseline reproduzível; configuração de proxy; validação segura de URLs web/onion | `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` e smoke de import/config |
+| F2 | ✅ | Busca multi-engine paralela, RRF e deduplicação determinística | testes unitários de ranking e suíte completa |
+| F3 | ✅ | Reranking local leve e diversidade por domínio | testes sem dependência de modelo |
+| F4 | ✅ | Ferramentas `onion_read`/`deep_research` com orçamento e fontes rastreáveis | testes mockados e suíte completa |
+| F5 | ✅ | Circuit breaker, pacer por backend e telemetria existente | testes de falha/recuperação e suíte completa |
+| F6 | 🌗 | Documentação, configuração e pacote instalável | build, lint e suíte completa |
+
+## Current state
+
+- Fonte de entrada: `C:\Users\lmpra\Downloads\smart-web-search-master.zip`.
+- Repositório extraído em `searchlight/`; o ZIP não contém `.git`.
+- Baseline direto falhava na coleta porque `src` não estava no `PYTHONPATH`; o fluxo verificado usa instalação editável ou `PYTHONPATH=src`.
+- Código já possui 7 backends, `web_search`, `web_read`, `web_search_and_read` e `search_config`.
+
+## Evidence
+
+- `python -m pytest -q` → 5 módulos falham na coleta com `ModuleNotFoundError: No module named 'searchlight'`.
+- `rg -n "AVAILABLE_BACKENDS|def web_search|def web_read|def web_search_and_read|def search_config" src tests` → pontos de extensão identificados.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 118 testes passaram; 1 warning de dependência SOCKS.
+- `python -c "from searchlight.server import web_read ..."` → servidor importado, onion desabilitado por padrão e IP privado bloqueado.
+- `python -m ruff check src tests` → 72 alertas preexistentes; lint não é critério fechado de F1.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 122 testes passaram após RRF e reranking.
+- `python -c "... NativeBackend.federated_search ..."` → API de federação e função RRF importáveis.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 128 testes passaram após F4/F5.
+- `python -m build` → critério de empacotamento pendente de execução.
+
+## Decisions
+
+- Acesso onion será opt-in por proxy Tor local; nunca será inferido automaticamente.
+- “Global” significa cobertura multilíngue e multi-engine, não garantia de acesso a conteúdo privado ou indisponível.
+- Resultados onion serão identificados separadamente e não serão misturados silenciosamente com a web aberta.
+
+## Next action
+
+Executar F6: validar build, atualizar documentação final e preparar publicação controlada no GitHub.

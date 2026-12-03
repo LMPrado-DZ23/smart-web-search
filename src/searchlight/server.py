@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -15,7 +16,8 @@ from searchlight.cache.sqlite import SearchCache
 from searchlight.config import load_config, SearchlightConfig
 from searchlight.processing.filter import filter_results, deduplicate
 from searchlight.processing.truncator import truncate_content, truncate_markdown
-from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_valid_url
+from searchlight.processing.ranking import rerank_results
+from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_onion_url, is_valid_url
 from searchlight.reader.extractor import extract_content
 from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.native import NativeBackend
@@ -239,7 +241,10 @@ async def _search_with_fallback(
     native = _get_native_backend()
     if backend_override:
         native = NativeBackend(preferred_backend=backend_override)
-    results = await native.search(query=query, max_results=max_results)
+    if backend_override:
+        results = await native.search(query=query, max_results=max_results)
+    else:
+        results = await native.federated_search(query=query, max_results=max_results)
     elapsed = int((time.monotonic() - start) * 1000)
     return results, native.name, elapsed
 
@@ -317,6 +322,7 @@ async def web_search(
         # Post-process: filter + deduplicate
         results = deduplicate(results)
         results = filter_results(results)
+        results = rerank_results(original_query, results, limit=max_results)
 
         # Quality Site Library: boost results from quality domains
         if matched_categories:
@@ -389,7 +395,13 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
         return _read_to_markdown(cached, max_length, cache_status="HIT")
 
     try:
-        page = await fetch_page(url)
+        cfg = _get_config()
+        page = await fetch_page(
+            url,
+            timeout=cfg.timeout_seconds,
+            proxy=cfg.tor_proxy or None,
+            allow_onion=cfg.onion_enabled,
+        )
     except Exception as e:
         return f"## Error\n\nFailed to fetch {url}: {e}"
 
@@ -402,6 +414,8 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
         if extracted.quality_report and extracted.quality_report.is_js_rendered:
             # Try Jina AI Reader proxy for JS-rendered pages
             try:
+                if is_onion_url(url):
+                    return f"## Error\n\nCould not extract content from onion URL {url}."
                 jina_page = await fetch_via_jina(url)
                 if jina_page.is_success and jina_page.html and len(jina_page.html.strip()) > 50:
                     return (
@@ -513,6 +527,7 @@ async def web_search_and_read(
     for r in results:
         r.source_type = _classify_source(r.url)
     results = deduplicate(results)
+    results = rerank_results(query, results, limit=max_results)
 
     # Step 2: Read pages — auto-extend on failure (R4)
     semaphore = asyncio.Semaphore(3)
@@ -523,7 +538,13 @@ async def web_search_and_read(
             try:
                 if not is_valid_url(url):
                     return url, "*Failed: invalid URL*", "none", 0.0, ""
-                page = await fetch_page(url)
+                cfg = _get_config()
+                page = await fetch_page(
+                    url,
+                    timeout=cfg.timeout_seconds,
+                    proxy=cfg.tor_proxy or None,
+                    allow_onion=cfg.onion_enabled,
+                )
                 if not page.is_success:
                     return url, f"*Failed: HTTP {page.status_code}*", "none", 0.0, ""
                 extracted = extract_content(page.html, url=url)
@@ -581,6 +602,68 @@ async def web_search_and_read(
         lines.append(f"\n> Total: {total_chars:,} chars from {len(successful_reads)} pages")
 
     return "\n".join(lines)
+
+
+def _research_queries(query: str, max_queries: int) -> list[str]:
+    """Create bounded deterministic subqueries for broad research."""
+    parts = [part.strip(" ,") for part in re.split(r"\s+(?:and|versus|vs\.?|e)\s+", query, flags=re.IGNORECASE) if part.strip()]
+    candidates = [query.strip(), *[f"{part} {query}" for part in parts[1:]]]
+    unique: list[str] = []
+    for item in candidates:
+        if item and item not in unique:
+            unique.append(item[:500])
+    return unique[: max(1, min(max_queries, 4))]
+
+
+@mcp.tool()
+async def onion_read(url: str, max_length: int = 10000, mode: str = "full") -> str:
+    """Read a public `.onion` page through the explicitly configured Tor proxy.
+
+    Onion access is disabled unless SEARCHLIGHT_ONION_ENABLED=true and
+    SEARCHLIGHT_TOR_PROXY is configured. This tool never uses the Jina proxy.
+    """
+    if not is_onion_url(url):
+        return "## Error\n\nThis tool only accepts public .onion URLs."
+    cfg = _get_config()
+    if not cfg.onion_enabled or not cfg.tor_proxy:
+        return "## Error\n\nOnion access is disabled. Configure SEARCHLIGHT_ONION_ENABLED and SEARCHLIGHT_TOR_PROXY."
+    return await web_read(url=url, max_length=max_length, mode=mode)
+
+
+@mcp.tool()
+async def deep_research(
+    query: str,
+    max_queries: int = 3,
+    max_results: int = 5,
+    max_read: int = 2,
+    max_length: int = 6000,
+) -> str:
+    """Run bounded multi-angle research with traceable source sections.
+
+    The tool expands a question into up to four deterministic angles, searches
+    and reads each angle, then returns the collected evidence. It does not claim
+    a fact is true merely because a source was found; the host agent performs
+    the final synthesis using the included URLs and failure notes.
+    """
+    if not query.strip():
+        return "## Error\n\nA non-empty research query is required."
+    queries = _research_queries(query, max_queries)
+    max_results = max(1, min(max_results, 10))
+    max_read = max(1, min(max_read, max_results))
+    sections = [f"## Deep Research\n\nQuery: {query}\nAngles: {len(queries)}\n"]
+    for index, subquery in enumerate(queries, start=1):
+        try:
+            evidence = await web_search_and_read(
+                query=subquery,
+                max_results=max_results,
+                max_read=max_read,
+                max_length=max_length,
+            )
+            sections.append(f"### Angle {index}: {subquery}\n\n{evidence}\n")
+        except Exception as exc:
+            sections.append(f"### Angle {index}: {subquery}\n\n*Failed: {type(exc).__name__}*\n")
+    sections.append("> Research output contains collected evidence, not an independently verified conclusion.")
+    return "\n".join(sections)
 
 
 @mcp.tool()

@@ -10,6 +10,8 @@ from typing import Optional
 import httpx
 
 from searchlight.search.base import SearchBackend, SearchError, SearchResult
+from searchlight.processing.ranking import rrf_fuse
+from searchlight.search.resilience import CircuitBreaker, RequestPacer
 
 logger = logging.getLogger("searchlight.search.native")
 
@@ -45,6 +47,8 @@ class NativeBackend(SearchBackend):
         self._bing_session_established = False
         self._reachability_cache: dict[str, bool] | None = None
         self._reachability_ts: float = 0
+        self._circuits = {name: CircuitBreaker() for name in self.AVAILABLE_BACKENDS if name != "auto"}
+        self._pacers = {name: RequestPacer(min_interval_seconds=0.15) for name in self._circuits}
 
     @property
     def name(self) -> str:
@@ -68,17 +72,28 @@ class NativeBackend(SearchBackend):
         for engine_name, engine_fn in engines:
             if time.monotonic() - start > self.TOTAL_TIMEOUT:
                 break
+            circuit_name = engine_name.replace("_intl", "").replace("_cn", "")
+            circuit = self._circuits.get(circuit_name)
+            if circuit and circuit.is_open:
+                tried.append(f"{engine_name} (circuit-open)")
+                continue
             self._current_backend = engine_name
             try:
+                if circuit:
+                    await self._pacers[circuit_name].wait()
                 raw = await asyncio.wait_for(
                     engine_fn(query, max_results),
                     timeout=self.SINGLE_ENGINE_TIMEOUT,
                 )
+                if circuit:
+                    circuit.record_success()
                 return self._to_search_results(raw, engine_name)
             except asyncio.TimeoutError:
                 tried.append(f"{engine_name} (timeout)")
                 logger.warning(f"Native engine {engine_name} timed out")
             except Exception as e:
+                if circuit:
+                    circuit.record_failure()
                 tried.append(f"{engine_name} ({type(e).__name__})")
                 logger.warning(f"Native engine {engine_name} failed: {e}")
 
@@ -86,6 +101,40 @@ class NativeBackend(SearchBackend):
             f"All native engines failed for query: {query[:50]}",
             tried_backends=tried,
         )
+
+    async def federated_search(self, query: str, max_results: int = 10) -> list[SearchResult]:
+        """Query all reachable auto-mode engines concurrently and fuse results."""
+        if (self._reachability_cache is None or
+                time.monotonic() - self._reachability_ts > self.REACHABILITY_TTL):
+            self._reachability_cache = await self._probe_reachability()
+            self._reachability_ts = time.monotonic()
+
+        engines = self._build_failover_chain(query)
+
+        async def _run(engine_name: str, engine_fn):
+            circuit_name = engine_name.replace("_intl", "").replace("_cn", "")
+            circuit = self._circuits.get(circuit_name)
+            if circuit and circuit.is_open:
+                return []
+            try:
+                if circuit:
+                    await self._pacers[circuit_name].wait()
+                raw = await asyncio.wait_for(engine_fn(query, max_results), timeout=self.SINGLE_ENGINE_TIMEOUT)
+                if circuit:
+                    circuit.record_success()
+                return self._to_search_results(raw, engine_name)
+            except Exception as exc:
+                if circuit:
+                    circuit.record_failure()
+                logger.warning("Federated engine %s failed: %s", engine_name, type(exc).__name__)
+                return []
+
+        result_sets = await asyncio.gather(*[_run(name, fn) for name, fn in engines])
+        fused = rrf_fuse(list(result_sets), limit=max_results)
+        if not fused:
+            raise SearchError("All federated engines failed or returned no results", [name for name, _ in engines])
+        self._current_backend = "federated"
+        return fused
 
     async def health_check(self) -> dict:
         """Lightweight connectivity test via httpx.head."""

@@ -255,6 +255,38 @@ search_config(action="clear_cache")                     # Clear all cached resul
 search_config(action="set_backend", backend="bing")     # Switch default backend
 ```
 
+### deep_research
+
+Run bounded multi-angle research with traceable evidence sections:
+
+```python
+deep_research(
+    query="compare Python, Rust and Go for high-concurrency services",
+    max_queries=3,
+    max_results=5,
+    max_read=2,
+)
+```
+
+The tool expands the query into a small number of deterministic angles, searches
+and reads each angle, preserves partial failures, and returns the URLs collected
+for the host agent to synthesize. Its limits prevent runaway crawling.
+
+### onion_read
+
+Read one public `.onion` URL through an explicitly configured local Tor proxy:
+
+```python
+onion_read(
+    url="http://your-public-onion-address.onion/page",
+    mode="preview",
+)
+```
+
+This tool is disabled by default and never uses the Jina proxy. It is intended for
+public read-only research; authentication, paywalls, CAPTCHA bypass and private
+network access are not supported.
+
 ## Search Backends
 
 All backends use direct HTTP scraping — **no API keys needed**.
@@ -269,7 +301,10 @@ All backends use direct HTTP scraping — **no API keys needed**.
 | brave | Brave Search | English |
 | duckduckgo | DuckDuckGo | English |
 
-The `auto` backend automatically detects Chinese characters and routes to Baidu/Bing CN for Chinese queries, and uses Brave/DuckDuckGo/Bing for English queries. Engines are probed for reachability and failed engines are skipped.
+The `auto` backend detects language, queries reachable engines concurrently, and
+fuses results with Reciprocal Rank Fusion before local relevance reranking. Engines
+are probed for reachability; rate limiting and circuit breakers isolate providers
+that return timeouts or `429` responses.
 
 ## Quality Site Library
 
@@ -318,6 +353,21 @@ SEARCHLIGHT_MAX_CONTENT=10000      # Max content length in chars
 SEARCHLIGHT_TIMEOUT=15             # HTTP timeout in seconds
 SEARCHLIGHT_VERBOSE=true           # Enable debug logging
 ```
+
+### Optional Tor / onion support
+
+Public `.onion` pages are disabled by default. To enable read-only onion access,
+run Tor locally and configure an explicit SOCKS5 proxy:
+
+```bash
+pip install "searchlight-mcp[tor]"
+SEARCHLIGHT_ONION_ENABLED=true
+SEARCHLIGHT_TOR_PROXY=socks5://127.0.0.1:9050
+```
+
+Onion access is opt-in and requires the proxy. Searchlight rejects local/private
+IP targets and does not bypass authentication, paywalls, CAPTCHAs, or other
+access controls.
 
 Example with custom backend:
 

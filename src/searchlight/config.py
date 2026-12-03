@@ -39,6 +39,8 @@ class SearchlightConfig:
     max_content_length: int = 10000
     verbose: bool = False
     timeout_seconds: int = 15
+    tor_proxy: str = ""
+    onion_enabled: bool = False
 
     @property
     def cache_db_path(self) -> str:
@@ -51,6 +53,7 @@ class SearchlightConfig:
     @classmethod
     def from_env(cls) -> SearchlightConfig:
         verbose = _env("VERBOSE", "false").lower() in ("true", "1", "yes")
+        onion_enabled = _env("ONION_ENABLED", "false").lower() in ("true", "1", "yes")
         backend = _env("BACKEND", "auto")
         if backend not in ALL_BACKENDS:
             raise ValueError(f"Unknown backend: {backend}. Available: {sorted(ALL_BACKENDS)}")
@@ -61,6 +64,8 @@ class SearchlightConfig:
             max_content_length=_env_int("MAX_CONTENT", 10000),
             verbose=verbose,
             timeout_seconds=_env_int("TIMEOUT", 15),
+            tor_proxy=_env("TOR_PROXY", ""),
+            onion_enabled=onion_enabled,
         )
 
 

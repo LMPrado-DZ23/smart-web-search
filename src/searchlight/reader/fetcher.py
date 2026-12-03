@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import ipaddress
 import ssl
 import time
 from dataclasses import dataclass
@@ -64,25 +65,76 @@ def _is_ssl_error(exc: BaseException) -> bool:
     return False
 
 
-async def fetch_page(url: str, timeout: float = DEFAULT_TIMEOUT) -> FetchedPage:
+def is_onion_url(url: str) -> bool:
+    """Return whether *url* targets a v3-style public Tor hostname."""
+    try:
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        return parsed.scheme in ("http", "https") and hostname.endswith(".onion")
+    except Exception:
+        return False
+
+
+def is_safe_public_url(url: str, *, allow_onion: bool = False) -> bool:
+    """Validate a fetch target without allowing obvious SSRF destinations.
+
+    DNS resolution is intentionally left to the configured HTTP transport. This
+    check blocks local/private IP literals and local hostnames, while allowing
+    public HTTP(S) URLs and opt-in `.onion` URLs.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        hostname = parsed.hostname.lower().rstrip(".")
+        if is_onion_url(url):
+            return allow_onion
+        if hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(".localhost"):
+            return False
+        try:
+            address = ipaddress.ip_address(hostname)
+        except ValueError:
+            return True
+        return not (
+            address.is_private
+            or address.is_loopback
+            or address.is_link_local
+            or address.is_reserved
+            or address.is_unspecified
+        )
+    except ValueError:
+        return False
+
+
+async def fetch_page(
+    url: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    *,
+    proxy: str | None = None,
+    allow_onion: bool = False,
+) -> FetchedPage:
     """Fetch a web page with SSL progressive degradation.
 
     Primary: certifi CA bundle (comprehensive intermediate certs).
     Fallback: verify=False on SSL errors (including httpx-wrapped variants).
     """
+    if not is_safe_public_url(url, allow_onion=allow_onion):
+        raise ValueError("Refusing non-public or non-HTTP(S) URL")
+    if is_onion_url(url) and not proxy:
+        raise ValueError("Onion URLs require an explicit Tor proxy")
     try:
-        return await _do_fetch(url, timeout, verify=certifi.where())
+        return await _do_fetch(url, timeout, verify=certifi.where(), proxy=proxy)
     except (ssl.SSLCertVerificationError, ssl.SSLError):
         logger.warning(f"SSL verification failed for {url}, retrying without verification")
-        return await _do_fetch(url, timeout, verify=False)
+        return await _do_fetch(url, timeout, verify=False, proxy=proxy)
     except httpx.ConnectError as e:
         if _is_ssl_error(e):
             logger.warning(f"SSL verification failed for {url} (via httpx), retrying without verification")
-            return await _do_fetch(url, timeout, verify=False)
+            return await _do_fetch(url, timeout, verify=False, proxy=proxy)
         raise
 
 
-async def _do_fetch(url: str, timeout: float, verify) -> FetchedPage:
+async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) -> FetchedPage:
     """Internal fetch with configurable SSL verification."""
     start = time.monotonic()
     async with httpx.AsyncClient(
@@ -90,6 +142,7 @@ async def _do_fetch(url: str, timeout: float, verify) -> FetchedPage:
         timeout=timeout,
         verify=verify,
         headers=FETCH_HEADERS,
+        proxy=proxy,
     ) as client:
         response = await client.get(url)
     elapsed = int((time.monotonic() - start) * 1000)
