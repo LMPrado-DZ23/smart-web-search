@@ -43,3 +43,9 @@ limits, provider plan and timestamp are recorded alongside the report.
   relevance.
 - Results prove measured behavior for one run; they do not prove permanent
   superiority over a changing commercial service.
+
+The GitHub Actions workflow `.github/workflows/benchmark.yml` repeats the
+credential-free Searchlight baseline on every push to `master` and on manual
+dispatch. It uploads the JSON report as an artifact. Provider APIs are not
+called by CI unless a separate authorized workflow is intentionally added with
+secrets and an explicit cost/region policy.
