@@ -1,0 +1,106 @@
+# Benchmark externo autorizado
+
+Este runbook descreve como executar a comparação do Searchlight com APIs
+oficiais. Ele não solicita, armazena ou imprime credenciais. Cada provedor deve
+ser usado somente com uma conta, plano, região e limite autorizados.
+
+## 1. Fixe a política antes de executar
+
+Registre fora do repositório:
+
+```text
+dataset: benchmarks/queries.json
+K: 5
+region: <região do plano>
+freshness_policy: <provider-default ou regra comum>
+timeout: 30s para API; 60s para resposta com pesquisa
+rate_limit_policy: sequential; provider-default timeout
+cost_policy: preço publicado do plano em <data>
+```
+
+Passe a parte não secreta da política no ambiente:
+
+```powershell
+$env:BENCHMARK_REGION = "us-east"
+$env:BENCHMARK_FRESHNESS_POLICY = "provider-default"
+$env:BENCHMARK_RATE_LIMIT_POLICY = "sequential; provider-default timeout"
+```
+
+## 2. Configure somente o provedor que será medido
+
+Nunca coloque valores dessas variáveis em README, issues, logs ou relatórios.
+
+| Provedor | Variável de chave | Endpoint opcional |
+|---|---|---|
+| Parallel | `PARALLEL_API_KEY` | `PARALLEL_SEARCH_ENDPOINT` |
+| Brave | `BRAVE_SEARCH_API_KEY` | `BRAVE_SEARCH_ENDPOINT` |
+| Tavily | `TAVILY_API_KEY` | `TAVILY_SEARCH_ENDPOINT` |
+| Exa | `EXA_API_KEY` | `EXA_SEARCH_ENDPOINT` |
+| Firecrawl | `FIRECRAWL_API_KEY` | `FIRECRAWL_SEARCH_ENDPOINT` |
+| SearXNG | — | `SEARXNG_URL` |
+| Kagi | `KAGI_API_KEY` | `KAGI_SEARCH_ENDPOINT` |
+| Perplexity | `PERPLEXITY_API_KEY` | `PERPLEXITY_SEARCH_ENDPOINT` |
+| Serper | `SERPER_API_KEY` | `SERPER_SEARCH_ENDPOINT` |
+| LangSearch | `LANGSEARCH_API_KEY` | `LANGSEARCH_SEARCH_ENDPOINT` |
+| TinyFish | `TINYFISH_API_KEY` | `TINYFISH_SEARCH_ENDPOINT` |
+| Keenable | `KEENABLE_API_KEY` | `KEENABLE_SEARCH_ENDPOINT` |
+| wrappers experimentais | `*_API_KEY` | `*_ENDPOINT` |
+
+Use os portais oficiais listados no README. Para Open-WebSearch, Agent Search e
+Jiro, confirme primeiro qual produto/contrato o nome representa.
+
+## 3. Rode uma única API por vez
+
+Isso mantém latência, erros e custo atribuíveis:
+
+```powershell
+$env:PYTHONPATH = "src"
+$env:SEARCHLIGHT_BENCHMARK_PROVIDERS = "brave"
+$env:BENCHMARK_COST_BRAVE_USD_PER_QUERY = "0.005"
+python benchmarks/benchmark_compare.py `
+  --max-results 5 `
+  --output reports/benchmark-brave.json
+```
+
+Repita trocando apenas o nome do provedor e a variável de custo. O valor de
+custo é opcional; se não for conhecido, o relatório mantém `null` em vez de
+inventar um preço.
+
+Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
+os endpoints e planos estão autorizados:
+
+```powershell
+Remove-Item Env:SEARCHLIGHT_BENCHMARK_PROVIDERS -ErrorAction SilentlyContinue
+python benchmarks/benchmark_compare.py --max-results 5 --output reports/benchmark-all.json
+```
+
+## 4. Critério de comparação
+
+Um provedor só pode participar de uma conclusão de “vencedor” quando:
+
+1. respondeu a todas as consultas do dataset;
+2. usou o mesmo `K`, região, frescor e política de timeout;
+3. retornou URLs e evidência suficientes para medir citações/extração;
+4. teve custo e plano registrados;
+5. não foi beneficiado por bypass de autenticação, paywall, CAPTCHA ou anti-bot.
+
+`not_configured`, `blocked_by_auth`, `captcha_required` e falhas transitórias
+são estados explícitos. Eles não são convertidos em pontuação zero nem
+apagados do relatório.
+
+## 5. Evidência a publicar
+
+Publique apenas o JSON sem URLs sensíveis, conteúdo privado ou credenciais,
+junto com:
+
+- commit do código;
+- SHA-256 de `queries.json`;
+- timestamp UTC;
+- plano/região/política de custo;
+- versão do provedor/API;
+- número de consultas, `K` e falhas;
+- relatório bruto e resumo interpretado.
+
+O relatório gerado pelo executor já inclui o manifesto de proveniência. Uma
+execução isolada é evidência de uma rodada; superioridade permanente exige
+repetição em múltiplas datas e análise estatística.

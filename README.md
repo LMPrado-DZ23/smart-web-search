@@ -486,6 +486,11 @@ same query set, K, timeout, region, freshness policy and rate-limit budget.
 The raw report is evidence; conclusions must include the commit, dataset hash,
 provider configuration, timestamp and any missing adapters.
 
+The authorized external execution procedure is documented in
+[`docs/benchmark-runbook.md`](docs/benchmark-runbook.md). GitHub Actions runs
+only the credential-free Searchlight baseline; paid providers are never called
+automatically by CI.
+
 ### APIs oficiais para contratar/integrar
 
 Estas são as integrações que fazem sentido para a matriz, sempre usando os
