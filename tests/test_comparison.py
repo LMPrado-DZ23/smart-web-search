@@ -21,6 +21,7 @@ from benchmarks.comparison import (
     recall_at_k,
     response_status,
     score_response,
+    valid_plan_label,
 )
 from searchlight.search.base import SearchResult
 
@@ -95,6 +96,12 @@ def test_invalid_cost_is_not_serialized_as_a_comparable_value(monkeypatch):
     monkeypatch.setenv("BENCHMARK_COST_TEST_USD_PER_QUERY", "not-a-number")
     row = score_response(ProviderResponse("test", "ok", _results()), case, 2)
     assert row["estimated_cost_usd"] is None
+
+
+def test_plan_placeholder_is_not_claimable():
+    assert valid_plan_label("free") is True
+    assert valid_plan_label("0") is False
+    assert valid_plan_label("unknown") is False
 
 
 @pytest.mark.asyncio

@@ -88,17 +88,21 @@ Para que a execução manual possa formar `winner_candidates`, cadastre também
 as variáveis não secretas `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` e
 `BENCHMARK_PLAN_<PROVIDER>` em Repository Variables. Sem elas, o workflow
 continua produzindo o relatório e a leaderboard, mas não habilita alegação de
-vencedor.
+vencedor. O workflow também aceita esses metadados como Secrets por
+compatibilidade, mas Variables é o local recomendado. O custo deve ser decimal
+puro (`0`, `0.005`, `0.01`) e o plano deve ser um rótulo real (`free`, `pro`,
+`team`); `0`, `unknown` e `n/a` não são nomes de plano válidos.
 
 Endpoints customizados e o modelo opcional do Perplexity também são lidos de
 Repository Variables (`<PROVIDER>_SEARCH_ENDPOINT` e `PERPLEXITY_MODEL`).
 Deixe-os ausentes para usar os endpoints oficiais padrão do adaptador.
 
-O job externo tem um gate obrigatório: ele falha se o relatório não tiver pelo
-menos dois provedores com dataset completo, plano e custo por consulta. Isso é
-intencional; o job baseline continua disponível para diagnósticos sem
-credenciais, enquanto o job externo só fica verde quando produz evidência
-comparável.
+O dispatch manual oferece duas modalidades: `require_comparable=true` aplica o
+gate e falha se o relatório não tiver pelo menos dois provedores com dataset
+completo, plano e custo por consulta; `require_comparable=false` produz um
+diagnóstico para registrar provedores configurados, ausentes ou bloqueados sem
+declarar vencedor. Isso é intencional e evita transformar uma matriz parcial em
+marketing.
 
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:

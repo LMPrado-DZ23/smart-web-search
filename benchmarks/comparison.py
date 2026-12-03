@@ -45,6 +45,14 @@ def provider_env_key(provider: str) -> str:
     return provider.upper().replace("-", "_")
 
 
+INVALID_PLAN_LABELS = {"", "0", "0.0", "unknown", "n/a", "na", "none", "null"}
+
+
+def valid_plan_label(value: str | None) -> bool:
+    """Require an actual plan label; zero is valid for cost, not plan identity."""
+    return bool(value and value.strip().lower() not in INVALID_PLAN_LABELS)
+
+
 def response_status(exc: Exception) -> str:
     """Map HTTP failures to explicit benchmark states without exposing bodies."""
     if isinstance(exc, httpx.HTTPStatusError):

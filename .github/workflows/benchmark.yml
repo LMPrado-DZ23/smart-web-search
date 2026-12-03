@@ -10,6 +10,11 @@ on:
         required: true
         type: boolean
         default: false
+      require_comparable:
+        description: "Fail unless the selected matrix is eligible for a winner claim"
+        required: true
+        type: boolean
+        default: true
       providers:
         description: "Optional comma-separated provider filter; blank means all adapters"
         required: false
@@ -171,12 +176,16 @@ jobs:
           BENCHMARK_PLAN_OPEN_WEBSEARCH: ${{ vars.BENCHMARK_PLAN_OPEN_WEBSEARCH || secrets.BENCHMARK_PLAN_OPEN_WEBSEARCH }}
           BENCHMARK_PLAN_AGENT_SEARCH: ${{ vars.BENCHMARK_PLAN_AGENT_SEARCH || secrets.BENCHMARK_PLAN_AGENT_SEARCH }}
           BENCHMARK_PLAN_JIRO: ${{ vars.BENCHMARK_PLAN_JIRO || secrets.BENCHMARK_PLAN_JIRO }}
-        run: >-
-          python benchmarks/benchmark_compare.py
-          --max-results "${{ inputs.max_results }}"
-          --repeats "${{ inputs.repeats }}"
-          --require-comparable
-          --output benchmark-report-external.json
+        run: |
+          args=(
+            --max-results "${{ inputs.max_results }}"
+            --repeats "${{ inputs.repeats }}"
+            --output benchmark-report-external.json
+          )
+          if [[ "${{ inputs.require_comparable }}" == "true" ]]; then
+            args+=(--require-comparable)
+          fi
+          python benchmarks/benchmark_compare.py "${args[@]}"
 
       - name: Upload external matrix report
         uses: actions/upload-artifact@v4

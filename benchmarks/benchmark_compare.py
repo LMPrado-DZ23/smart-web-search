@@ -27,9 +27,21 @@ from pathlib import Path
 MIN_REPEATS_FOR_WINNER = 3
 
 try:
-    from benchmarks.comparison import BenchmarkQuery, adapters, provider_env_key, score_response
+    from benchmarks.comparison import (
+        BenchmarkQuery,
+        adapters,
+        provider_env_key,
+        score_response,
+        valid_plan_label,
+    )
 except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
-    from comparison import BenchmarkQuery, adapters, provider_env_key, score_response
+    from comparison import (
+        BenchmarkQuery,
+        adapters,
+        provider_env_key,
+        score_response,
+        valid_plan_label,
+    )
 
 
 def load_queries(path: Path) -> list[BenchmarkQuery]:
@@ -168,7 +180,7 @@ async def run_comparison(
                 "latency_ms": summary["mean_latency_ms"],
             }
             complete.append(candidate)
-            if summary["cost_complete"] and summary["plan"]:
+            if summary["cost_complete"] and valid_plan_label(summary["plan"]):
                 winner_candidates.append(candidate)
     sort_key = lambda item: (-item["ndcg_at_k"], -item["precision_at_k"], -item["recall_at_k"], item["latency_ms"])
     complete.sort(key=sort_key)

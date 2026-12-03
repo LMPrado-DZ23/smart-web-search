@@ -21,6 +21,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 | F5 | ✅ | Circuit breaker, pacer por backend e telemetria existente | testes de falha/recuperação e suíte completa |
 | F6 | ✅ | Documentação, configuração e pacote instalável | build, suíte completa e lint global passam |
 | F7 | ✅ | Benchmark público comparável com dataset, métricas e adaptadores sem segredos | relatório Searchlight gerado; suíte, lint e build passam |
+| F8 | 🌗 | Matriz pública dos 11 alvos nomeados, com adaptadores, estados `not_configured`/`not_comparable`, relatório bruto e gate de vencedor | execução claimable de todos os alvos, ou bloqueio documentado por contrato/credencial ausente; suíte, lint e workflow passam |
 
 ## Current state
 
@@ -56,6 +57,8 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `git push origin master` → commit `93998c2` publicou o workflow de benchmark.
 - Provider matrix → adicionados Parallel, LangSearch, TinyFish, Keenable e DuckDuckGo Instant Answer; o último é classificado como fonte factual complementar, não como SERP.
 - `git push origin master` → commit `85b91f9` publicou o manifesto de proveniência; relatório final referencia esse commit.
+- Workflow `47228771610` → baseline e matriz externa concluídos com sucesso; Tavily, Exa e Perplexity tiveram 30/30 respostas `ok` cada.
+- O relatório r3 preserva custo `0` e plano `0` como provenance, mas o novo gate rejeita `0` como nome de plano; a prova ainda não é uma alegação global.
 - `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --limit 1 --max-results 2 --repeats 2` → duas linhas de repetição registradas, disponibilidade 1,0, média 3.968,5 ms e desvio-padrão 718,5 ms.
 - `PYTHONPATH=src python benchmarks/benchmark_compare.py --dry-run` → configuração auditada sem chamadas de rede e sem exibir valores de credenciais.
 - Smoke externo autorizado parcial (Tavily, Exa e Perplexity; 2/10 consultas, K=3, uma repetição) → cada provedor teve 2/2 casos `ok`; Exa e Perplexity obtiveram NDCG/precision/recall/coverage 1,0 nessa amostra, Tavily NDCG 0,3155, precision 0,3333, recall/coverage 0,5; latência média 2.335 ms, 2.546 ms e 992,5 ms, respectivamente. A amostra não é elegível para declarar vencedor global; nenhum custo foi registrado.
@@ -71,4 +74,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: executar a matriz externa completa somente com chaves/planos autorizados e mesma política de região, frescor, timeout e custo; até lá, nenhuma superioridade global é declarada.
+Próxima fatia: executar a matriz externa dos 11 alvos nomeados somente com contratos, chaves/planos autorizados e mesma política de região, frescor, timeout e custo; até lá, nenhuma superioridade global é declarada.

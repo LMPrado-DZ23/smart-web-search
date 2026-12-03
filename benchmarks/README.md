@@ -75,7 +75,9 @@ The adapters retain endpoint overrides for authorized compatible deployments.
 - A missing provider is not a score of zero.
 - A provider with partial failures cannot win the complete-coverage comparison.
 - Costs are `null` unless `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` is supplied;
-  a winner claim also requires `BENCHMARK_PLAN_<PROVIDER>` for every candidate.
+  a winner claim also requires a real `BENCHMARK_PLAN_<PROVIDER>` label for every
+  candidate. Placeholder labels such as `0`, `unknown` and `n/a` are rejected;
+  `0` is valid as a cost only when it is the actual price per query.
 - Domain judgments are a reproducible sample, not a claim of exhaustive web
   relevance.
 - Results prove measured behavior for one run; they do not prove permanent
