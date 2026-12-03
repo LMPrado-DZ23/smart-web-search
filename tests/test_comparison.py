@@ -6,6 +6,7 @@ import pytest
 from benchmarks.benchmark_compare import build_run_metadata, run_comparison
 from benchmarks.comparison import (
     BenchmarkQuery,
+    BraveAdapter,
     FirecrawlAdapter,
     KagiAdapter,
     ProviderResponse,
@@ -122,6 +123,15 @@ async def test_official_firecrawl_and_kagi_response_shapes(monkeypatch):
     kagi = await KagiAdapter().search("query", 1)
     assert kagi.status == "ok"
     assert kagi.results[0].title == "K"
+
+
+@pytest.mark.asyncio
+async def test_endpoint_without_required_key_is_blocked_by_auth(monkeypatch):
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    monkeypatch.setenv("BRAVE_SEARCH_ENDPOINT", "https://authorized.example/search")
+    response = await BraveAdapter().search("query", 1)
+    assert response.status == "blocked_by_auth"
+    assert response.error == "set BRAVE_SEARCH_API_KEY"
 
 
 @pytest.mark.asyncio

@@ -24,9 +24,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
-    from benchmarks.comparison import BenchmarkQuery, adapters, score_response
+    from benchmarks.comparison import BenchmarkQuery, adapters, provider_env_key, score_response
 except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
-    from comparison import BenchmarkQuery, adapters, score_response
+    from comparison import BenchmarkQuery, adapters, provider_env_key, score_response
 
 
 def load_queries(path: Path) -> list[BenchmarkQuery]:
@@ -58,7 +58,7 @@ def build_run_metadata(query_path: Path, max_results: int, limit: int | None, re
 
 def dry_run_metadata(adapter) -> dict:
     """Expose readiness flags without exposing credential or policy values."""
-    provider_key = adapter.name.upper().replace("-", "_")
+    provider_key = provider_env_key(adapter.name)
     cost_variable = f"BENCHMARK_COST_{provider_key}_USD_PER_QUERY"
     plan_variable = f"BENCHMARK_PLAN_{provider_key}"
     return {

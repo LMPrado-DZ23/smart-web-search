@@ -40,6 +40,10 @@ class ProviderResponse:
     estimated_cost_usd: float | None = None
 
 
+def provider_env_key(provider: str) -> str:
+    return provider.upper().replace("-", "_")
+
+
 def domain_of(url: str) -> str:
     return urlsplit(url).netloc.lower().removeprefix("www.")
 
@@ -79,7 +83,7 @@ def ndcg_at_k(results: list[SearchResult], relevant_domains: tuple[str, ...], k:
 def score_response(response: ProviderResponse, case: BenchmarkQuery, k: int) -> dict[str, Any]:
     cost = response.estimated_cost_usd
     if cost is None and response.status == "ok":
-        configured_cost = os.getenv(f"BENCHMARK_COST_{response.provider.upper()}_USD_PER_QUERY")
+        configured_cost = os.getenv(f"BENCHMARK_COST_{provider_env_key(response.provider)}_USD_PER_QUERY")
         cost = float(configured_cost) if configured_cost else None
     return {
         "provider": response.provider,
@@ -126,7 +130,15 @@ class HttpAdapter(ProviderAdapter):
     def configured(self) -> bool:
         return bool(os.getenv(self.env_key) or os.getenv(self.endpoint_env))
 
+    def auth_missing(self) -> bool:
+        return bool(self.env_key and self.env_key != self.endpoint_env and os.getenv(self.endpoint_env) and not os.getenv(self.env_key))
+
+    def ready(self) -> bool:
+        return self.configured() and not self.auth_missing()
+
     def missing_response(self) -> ProviderResponse:
+        if self.auth_missing():
+            return ProviderResponse(self.name, "blocked_by_auth", [], error=f"set {self.env_key}")
         return ProviderResponse(self.name, "not_configured", [], error=f"set {self.env_key}")
 
 
@@ -135,7 +147,7 @@ class BraveAdapter(HttpAdapter):
     endpoint_env = "BRAVE_SEARCH_ENDPOINT"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         endpoint = os.getenv(self.endpoint_env, "https://api.search.brave.com/res/v1/web/search")
@@ -155,7 +167,7 @@ class TavilyAdapter(HttpAdapter):
     endpoint_env = "TAVILY_SEARCH_ENDPOINT"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         endpoint = os.getenv(self.endpoint_env, "https://api.tavily.com/search")
@@ -176,7 +188,7 @@ class ExaAdapter(HttpAdapter):
     endpoint_env = "EXA_SEARCH_ENDPOINT"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         endpoint = os.getenv(self.endpoint_env, "https://api.exa.ai/search")
@@ -200,7 +212,7 @@ class SearxngAdapter(HttpAdapter):
         return bool(os.getenv(self.endpoint_env))
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
@@ -220,7 +232,7 @@ class SerperAdapter(HttpAdapter):
     endpoint_env = "SERPER_SEARCH_ENDPOINT"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         endpoint = os.getenv(self.endpoint_env, "https://google.serper.dev/search")
@@ -241,7 +253,7 @@ class ParallelAdapter(HttpAdapter):
     default_endpoint = "https://api.parallel.ai/v1/search"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
@@ -298,7 +310,7 @@ class GenericEndpointAdapter(HttpAdapter):
     default_endpoint = ""
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
@@ -330,7 +342,7 @@ class FirecrawlAdapter(HttpAdapter):
     default_endpoint = "https://api.firecrawl.dev/v2/search"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
@@ -372,7 +384,7 @@ class KagiAdapter(HttpAdapter):
     default_endpoint = "https://kagi.com/api/v1/search"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
@@ -409,7 +421,7 @@ class PerplexityAdapter(GenericEndpointAdapter):
     default_endpoint = "https://api.perplexity.ai/chat/completions"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
-        if not self.configured():
+        if not self.ready():
             return self.missing_response()
         started = time.monotonic()
         try:
