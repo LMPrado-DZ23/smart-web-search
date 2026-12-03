@@ -43,6 +43,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `python -m ruff check src tests` → 72 alertas legados ainda permanecem fora do escopo das fatias novas.
 - `git push origin master` → commits `ba6af1e`, `b197990` e `fe0cb0f` publicados em `LMPrado-DZ23/smart-web-search`.
 - Runtime smoke real → busca federada retornou 3 URLs e `fetch_page(https://example.com)` retornou HTTP 200.
+- Structured smoke real → `web_search_structured` retornou JSON válido, backend federado e 3 resultados.
 - Runtime onion → porta Tor 9050 não está ouvindo; smoke `.onion` permanece não executado.
 
 ## Decisions
