@@ -119,7 +119,12 @@ async def run_comparison(
         },
         "providers": providers,
         "leaderboard": eligible,
-        "winner_claimable": len(eligible) >= 2,
+        "winner_claimable": len(eligible) >= 2 and limit is None,
+        "winner_reason": (
+            "complete dataset and at least two complete providers"
+            if len(eligible) >= 2 and limit is None
+            else "requires full dataset and at least two complete providers"
+        ),
         "rows": rows,
         "configured_success_count": len(configured_rows),
     }

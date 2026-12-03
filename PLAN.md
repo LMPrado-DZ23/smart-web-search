@@ -58,6 +58,8 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `git push origin master` → commit `85b91f9` publicou o manifesto de proveniência; relatório final referencia esse commit.
 - `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --limit 1 --max-results 2 --repeats 2` → duas linhas de repetição registradas, disponibilidade 1,0, média 3.968,5 ms e desvio-padrão 718,5 ms.
 - `PYTHONPATH=src python benchmarks/benchmark_compare.py --dry-run` → configuração auditada sem chamadas de rede e sem exibir valores de credenciais.
+- Smoke externo autorizado parcial (Tavily, Exa e Perplexity; 2/10 consultas, K=3, uma repetição) → cada provedor teve 2/2 casos `ok`; Exa e Perplexity obtiveram NDCG/precision/recall/coverage 1,0 nessa amostra, Tavily NDCG 0,3155, precision 0,3333, recall/coverage 0,5; latência média 2.335 ms, 2.546 ms e 992,5 ms, respectivamente. A amostra não é elegível para declarar vencedor global; nenhum custo foi registrado.
+- Correção do comparador → `winner_claimable` exige dataset completo e pelo menos dois provedores completos; teste dedicado cobre `--limit` parcial.
 
 ## Decisions
 

@@ -55,7 +55,8 @@ row records its repetition and each provider summary includes latency standard
 deviation.
 The JSON also contains a `leaderboard`, sorted by NDCG, precision, recall and
 latency. `winner_claimable` remains false until at least two configured
-providers achieve complete successful coverage; a Searchlight-only run can
+providers achieve complete successful coverage on the full query dataset; a
+`--limit` smoke run can never declare a winner, and a Searchlight-only run can
 never declare itself superior.
 
 ## Interpretation rules

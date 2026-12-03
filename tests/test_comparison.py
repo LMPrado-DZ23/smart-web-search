@@ -83,3 +83,24 @@ async def test_leaderboard_does_not_claim_winner_with_one_provider(monkeypatch):
     )
     assert report["winner_claimable"] is False
     assert report["leaderboard"][0]["provider"] == "fake"
+
+
+@pytest.mark.asyncio
+async def test_leaderboard_does_not_claim_winner_for_partial_dataset(monkeypatch):
+    from benchmarks import benchmark_compare
+
+    class FakeAdapter:
+        def __init__(self, name):
+            self.name = name
+
+        async def search(self, query, max_results):
+            return ProviderResponse(self.name, "ok", _results(), 10, 1, 2)
+
+    monkeypatch.setattr(benchmark_compare, "adapters", lambda: [FakeAdapter("one"), FakeAdapter("two")])
+    queries = [
+        BenchmarkQuery("q1", "en", "query 1", ("docs.python.org",)),
+        BenchmarkQuery("q2", "en", "query 2", ("docs.python.org",)),
+    ]
+    report = await run_comparison(queries, 2, limit=1)
+    assert report["winner_claimable"] is False
+    assert report["winner_reason"] == "requires full dataset and at least two complete providers"
