@@ -204,6 +204,7 @@ def main() -> None:
     parser.add_argument("--max-results", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--dry-run", action="store_true", help="show provider configuration without making network calls")
+    parser.add_argument("--require-comparable", action="store_true", help="exit nonzero unless the full comparable matrix is claimable")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.dry_run:
@@ -224,6 +225,8 @@ def main() -> None:
     print(encoded if "utf" in (sys.stdout.encoding or "").lower() else json.dumps(report, ensure_ascii=True, indent=2))
     if args.output:
         args.output.write_text(encoded + "\n", encoding="utf-8")
+    if args.require_comparable and not report["winner_claimable"]:
+        raise SystemExit("external matrix is incomplete: configure at least two providers with full coverage, plan and cost")
 
 
 if __name__ == "__main__":
