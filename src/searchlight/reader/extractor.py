@@ -47,10 +47,10 @@ class ExtractedContent:
     method: str  # "trafilatura" | "readability" | "beautifulsoup" | "failed"
     success: bool = True
     quality_score: float = 0.0
-    quality_report: "QualityReport | None" = None
+    quality_report: QualityReport | None = None
 
 
-def _assess_quality(text: str, html: str = "") -> "QualityReport":
+def _assess_quality(text: str, html: str = "") -> QualityReport:
     if not text or len(text.strip()) < 10:
         is_js = bool(html) and any(marker in html for marker in JS_MARKERS)
         return QualityReport(0, 0, 0, 0, 0, 0, is_js_rendered=is_js)

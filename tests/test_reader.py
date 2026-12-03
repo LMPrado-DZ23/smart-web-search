@@ -1,10 +1,10 @@
 """Unit tests for reader modules."""
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock
 
-from searchlight.reader.fetcher import is_valid_url, is_onion_url, is_safe_public_url, FetchedPage
-from searchlight.reader.extractor import extract_content, _quality_score
+import pytest
+
+from searchlight.reader.extractor import extract_content
+from searchlight.reader.fetcher import FetchedPage, is_onion_url, is_safe_public_url, is_valid_url
 
 
 class TestFetcher:
@@ -173,8 +173,8 @@ class TestSSLRetry:
     @pytest.mark.asyncio
     async def test_fetch_ssl_fallback_on_verification_error(self):
         """Should retry with verify=False on SSLCertVerificationError."""
-        from unittest.mock import patch, AsyncMock
         import ssl
+        from unittest.mock import patch
 
         call_count = 0
 
@@ -199,6 +199,7 @@ class TestSSLRetry:
     async def test_fetch_no_retry_on_non_ssl_error(self):
         """Should NOT retry on non-SSL connection errors."""
         from unittest.mock import patch
+
         import httpx
 
         async def mock_do_fetch(url, timeout, verify, proxy=None):

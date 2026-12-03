@@ -7,27 +7,26 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Optional
 from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP
 
 from searchlight.cache.sqlite import SearchCache
-from searchlight.config import load_config, SearchlightConfig
-from searchlight.processing.filter import filter_results, deduplicate
-from searchlight.processing.truncator import truncate_content, truncate_markdown
+from searchlight.config import SearchlightConfig, load_config
+from searchlight.processing.filter import deduplicate, filter_results
 from searchlight.processing.ranking import rerank_results
-from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_onion_url, is_valid_url
+from searchlight.processing.truncator import truncate_content, truncate_markdown
 from searchlight.reader.extractor import extract_content
+from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_onion_url, is_valid_url
 from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.native import NativeBackend
 from searchlight.security.sanitizer import sanitize_query
 from searchlight.sites_library import (
-    enhance_query,
     boost_results,
-    record_domain_read,
+    enhance_query,
     generate_instructions,
     get_qsl_stats,
+    record_domain_read,
 )
 from searchlight.utils.logger import setup_logging
 
@@ -40,9 +39,9 @@ mcp = FastMCP(
 
 # ─── Global State ───────────────────────────────────────────────────────────
 
-_config: Optional[SearchlightConfig] = None
-_native: Optional[NativeBackend] = None
-_cache: Optional[SearchCache] = None
+_config: SearchlightConfig | None = None
+_native: NativeBackend | None = None
+_cache: SearchCache | None = None
 
 
 @dataclass
@@ -232,8 +231,8 @@ def _error_markdown(error: Exception, context: dict) -> str:
 async def _search_with_fallback(
     query: str,
     max_results: int = 10,
-    time_range: Optional[str] = None,
-    backend_override: Optional[str] = None,
+    time_range: str | None = None,
+    backend_override: str | None = None,
 ) -> tuple[list[SearchResult], str, int]:
     """Search using NativeBackend with automatic failover across engines."""
     start = time.monotonic()

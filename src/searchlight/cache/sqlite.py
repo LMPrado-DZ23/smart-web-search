@@ -12,7 +12,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import aiosqlite
 
@@ -44,7 +44,7 @@ class SearchCache:
         self.db_path = db_path
         self.default_ttl_seconds = ttl_hours * 3600
         self.max_size_bytes = max_size_mb * 1024 * 1024
-        self._db: Optional[aiosqlite.Connection] = None
+        self._db: aiosqlite.Connection | None = None
 
     async def _connect(self) -> aiosqlite.Connection:
         if self._db is None:
@@ -78,7 +78,7 @@ class SearchCache:
             return 48 * 3600  # 48 hours
         return self.default_ttl_seconds
 
-    async def get(self, key: str, prefix: str = "", **kwargs) -> Optional[dict[str, Any]]:
+    async def get(self, key: str, prefix: str = "", **kwargs) -> dict[str, Any] | None:
         """Get a cached entry as dict. Returns None if not found or expired.
 
         Hot entries (access_count > threshold) get their TTL refreshed.

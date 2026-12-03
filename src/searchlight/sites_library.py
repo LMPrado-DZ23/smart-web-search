@@ -371,7 +371,7 @@ def generate_instructions() -> str:
     )
 
     parts: list[str] = []
-    for cat_id, cat_data in categories.items():
+    for cat_data in categories.values():
         site_names = [s["name"] for s in cat_data.get("sites", []) if s.get("boost", False)]
         if site_names:
             names = ", ".join(site_names[:4])  # max 4 per category

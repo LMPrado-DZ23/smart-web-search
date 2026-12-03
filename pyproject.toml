@@ -63,3 +63,8 @@ markers = [
 [tool.ruff]
 target-version = "py310"
 line-length = 100
+
+[tool.ruff.lint]
+# Network scraping intentionally isolates provider/parser failures so one bad
+# engine or malformed page does not abort the federated research request.
+ignore = ["BLE001", "S110", "TRY002", "RUF012", "SIM113", "SIM117", "PERF102"]

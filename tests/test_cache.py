@@ -1,9 +1,9 @@
 """Unit tests for SQLite cache — structured data storage + smart TTL."""
 
-import pytest
-import tempfile
 import os
-import json
+import tempfile
+
+import pytest
 
 from searchlight.cache.sqlite import SearchCache
 

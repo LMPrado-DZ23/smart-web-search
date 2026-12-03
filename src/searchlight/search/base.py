@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Optional
 
 
 class SearchError(Exception):
@@ -22,7 +21,7 @@ class SearchResult:
     snippet: str
     source: str  # e.g. "native:bing_intl", "native:baidu"
     rank: int = 0
-    date: Optional[str] = None
+    date: str | None = None
     cached: bool = False
     source_type: str = ""  # "Docs" | "Blog" | "Video" | "GitHub" | "Official" | "Q&A" | "Web"
 

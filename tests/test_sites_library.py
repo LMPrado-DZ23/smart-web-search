@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +11,6 @@ import pytest
 
 from searchlight.search.base import SearchResult
 from searchlight.sites_library import (
-    DEFAULT_SITES_DATA,
     boost_results,
     enhance_query,
     generate_instructions,
@@ -20,7 +18,6 @@ from searchlight.sites_library import (
     load_sites,
     record_domain_read,
     save_sites,
-    _auto_add_domain,
 )
 
 
@@ -60,7 +57,7 @@ class TestLoadAndSave:
         assert sites1 is sites2
 
     def test_load_force_reload(self, temp_sites_dir):
-        sites1 = load_sites()
+        load_sites()
         # Modify file directly
         data = json.loads(temp_sites_dir.read_text())
         data["categories"]["new_cat"] = {"name": "New", "keywords": [], "sites": []}
@@ -115,12 +112,12 @@ class TestEnhanceQuery:
         assert "langchain" in query.lower()
 
     def test_multiple_categories(self, loaded_sites):
-        query, cats = enhance_query("python langchain agent tutorial")
+        _query, cats = enhance_query("python langchain agent tutorial")
         assert "python" in cats
         assert "agent" in cats
 
     def test_chinese_keywords(self, loaded_sites):
-        query, cats = enhance_query("大模型技术")
+        _query, cats = enhance_query("大模型技术")
         assert "llm" in cats
 
     def test_keywords_not_duplicated(self, loaded_sites):

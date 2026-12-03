@@ -5,12 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Optional
 
 import httpx
 
-from searchlight.search.base import SearchBackend, SearchError, SearchResult
 from searchlight.processing.ranking import rrf_fuse
+from searchlight.search.base import SearchBackend, SearchError, SearchResult
 from searchlight.search.resilience import CircuitBreaker, RequestPacer
 
 logger = logging.getLogger("searchlight.search.native")

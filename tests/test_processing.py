@@ -1,11 +1,10 @@
 """Unit tests for processing and security modules."""
 
-import pytest
 
-from searchlight.processing.filter import filter_results, deduplicate
+from searchlight.processing.filter import deduplicate, filter_results
 from searchlight.processing.truncator import truncate_content
 from searchlight.search.base import SearchResult
-from searchlight.security.sanitizer import sanitize_query, detect_secrets
+from searchlight.security.sanitizer import detect_secrets, sanitize_query
 
 
 class TestFilter:
@@ -97,7 +96,7 @@ class TestTruncatorMarkdown:
     def test_truncate_markdown_preserves_code_blocks(self):
         from searchlight.processing.truncator import truncate_markdown
         text = "## Code\n\n```\ndef hello():\n    print('hi')\n```\n\n## Next\n\n" + "B" * 2000
-        result, meta = truncate_markdown(text, max_length=500)
+        result, _meta = truncate_markdown(text, max_length=500)
         assert "```" not in result or result.count("```") % 2 == 0
 
 

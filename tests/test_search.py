@@ -2,7 +2,7 @@
 
 import pytest
 
-from searchlight.search.base import SearchResult, SearchError
+from searchlight.search.base import SearchResult
 
 
 class TestSearchResult:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -12,7 +11,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger("searchlight.utils.health")
 
 
-async def check_all_backends(backend: "SearchBackend") -> dict:
+async def check_all_backends(backend: SearchBackend) -> dict:
     """Run health check on the backend. Returns backend health dict."""
     try:
         return await backend.health_check()
