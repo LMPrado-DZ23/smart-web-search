@@ -66,6 +66,15 @@ Repita trocando apenas o nome do provedor e a variável de custo. O valor de
 custo é opcional; se não for conhecido, o relatório mantém `null` em vez de
 inventar um preço.
 
+Também existe um caminho público e manual pelo GitHub Actions: abra o workflow
+`Searchlight reproducible benchmark`, escolha `Run workflow`, marque
+`Run the authorized external-provider matrix` e informe `K`, repetições e
+região. Os tokens devem estar previamente cadastrados como GitHub Actions
+Secrets do repositório; o workflow nunca imprime seus valores. Deixe o filtro
+de provedores vazio para executar todos os adaptadores configurados, ou informe
+uma lista separada por vírgulas para uma rodada atribuível. A execução é manual
+e não é disparada por push, para evitar custo inesperado.
+
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:
 
