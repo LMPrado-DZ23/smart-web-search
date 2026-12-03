@@ -324,16 +324,83 @@ class GenericEndpointAdapter(HttpAdapter):
             return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
-class FirecrawlAdapter(GenericEndpointAdapter):
+class FirecrawlAdapter(HttpAdapter):
     name, env_key = "firecrawl", "FIRECRAWL_API_KEY"
     endpoint_env = "FIRECRAWL_SEARCH_ENDPOINT"
-    default_endpoint = "https://api.firecrawl.dev/v1/search"
+    default_endpoint = "https://api.firecrawl.dev/v2/search"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json"},
+                    json={
+                        "query": query,
+                        "limit": max_results,
+                        "scrapeOptions": {"formats": [{"type": "markdown"}]},
+                    },
+                )
+                response.raise_for_status()
+                payload = response.json()
+            data = payload.get("data", []) if isinstance(payload, dict) else []
+            if isinstance(data, dict):
+                data = data.get("web", data.get("results", []))
+            results = [
+                SearchResult(
+                    item.get("title", ""),
+                    item.get("url", ""),
+                    item.get("markdown", item.get("description", "")),
+                    self.name,
+                    index + 1,
+                )
+                for index, item in enumerate(data[:max_results])
+                if isinstance(item, dict) and item.get("url")
+            ]
+            extracted = sum(bool(item.get("markdown") or item.get("summary")) for item in data[:max_results] if isinstance(item, dict))
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
-class KagiAdapter(GenericEndpointAdapter):
+class KagiAdapter(HttpAdapter):
     name, env_key = "kagi", "KAGI_API_KEY"
     endpoint_env = "KAGI_SEARCH_ENDPOINT"
-    default_endpoint = "https://kagi.com/api/v0/search"
+    default_endpoint = "https://kagi.com/api/v1/search"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json", "Accept": "application/json"},
+                    json={"query": query, "workflow": "search"},
+                )
+                response.raise_for_status()
+                payload = response.json()
+            data = payload.get("data", []) if isinstance(payload, dict) else []
+            if isinstance(data, dict):
+                data = data.get("results", data.get("items", []))
+            results = [
+                SearchResult(
+                    item.get("title", item.get("t", "")),
+                    item.get("url", ""),
+                    item.get("snippet", item.get("snippet_highlighted", "")),
+                    self.name,
+                    index + 1,
+                )
+                for index, item in enumerate(data[:max_results])
+                if isinstance(item, dict) and item.get("url")
+            ]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class PerplexityAdapter(GenericEndpointAdapter):

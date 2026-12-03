@@ -6,6 +6,8 @@ import pytest
 from benchmarks.benchmark_compare import build_run_metadata, run_comparison
 from benchmarks.comparison import (
     BenchmarkQuery,
+    FirecrawlAdapter,
+    KagiAdapter,
     ProviderResponse,
     adapters,
     ndcg_at_k,
@@ -79,6 +81,47 @@ def test_dry_run_metadata_names_cost_and_plan_without_values(monkeypatch):
     assert "BENCHMARK_PLAN_TAVILY" in encoded
     assert metadata["cost_configured"] is True
     assert metadata["plan_configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_official_firecrawl_and_kagi_response_shapes(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse(self.payload)
+
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-firecrawl")
+    monkeypatch.setenv("KAGI_API_KEY", "test-kagi")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"data": {"web": [{"title": "F", "url": "https://firecrawl.dev", "markdown": "content"}]}}))
+    firecrawl = await FirecrawlAdapter().search("query", 1)
+    assert firecrawl.status == "ok"
+    assert firecrawl.results[0].url == "https://firecrawl.dev"
+    assert firecrawl.extracted_count == 1
+
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"data": [{"t": "K", "url": "https://kagi.com", "snippet": "content"}]}))
+    kagi = await KagiAdapter().search("query", 1)
+    assert kagi.status == "ok"
+    assert kagi.results[0].title == "K"
 
 
 @pytest.mark.asyncio

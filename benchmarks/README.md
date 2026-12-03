@@ -60,6 +60,11 @@ have explicit plan and per-query cost metadata; a `--limit` smoke run can
 never declare a winner, and a Searchlight-only run can never declare itself
 superior.
 
+Firecrawl uses the official v2 search contract and normalizes its grouped
+`data.web` response, including Markdown extraction. Kagi uses the official v1
+search contract with Bearer authentication and the `workflow: search` payload.
+The adapters retain endpoint overrides for authorized compatible deployments.
+
 ## Interpretation rules
 
 - A missing provider is not a score of zero.
