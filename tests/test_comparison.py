@@ -1,0 +1,44 @@
+import json
+from pathlib import Path
+
+from benchmarks.comparison import (
+    BenchmarkQuery,
+    ProviderResponse,
+    ndcg_at_k,
+    precision_at_k,
+    recall_at_k,
+    score_response,
+)
+from searchlight.search.base import SearchResult
+
+
+def _results():
+    return [
+        SearchResult("official", "https://docs.python.org/3/library/asyncio.html", "", "test", 1),
+        SearchResult("other", "https://example.com/asyncio", "", "test", 2),
+    ]
+
+
+def test_retrieval_metrics_use_relevant_domains():
+    relevant = ("docs.python.org",)
+    results = _results()
+    assert precision_at_k(results, relevant, 1) == 1.0
+    assert recall_at_k(results, relevant, 2) == 1.0
+    assert ndcg_at_k(results, relevant, 2) == 1.0
+
+
+def test_score_response_has_comparable_dimensions():
+    case = BenchmarkQuery("q", "en", "query", ("docs.python.org",))
+    row = score_response(ProviderResponse("test", "ok", _results(), 12, 1, 2), case, 2)
+    assert row["precision_at_k"] == 0.5
+    assert row["recall_at_k"] == 1.0
+    assert row["latency_ms"] == 12
+    assert row["extracted_count"] == 1
+    assert row["citation_count"] == 2
+
+
+def test_public_query_dataset_is_versioned_and_nonempty():
+    data = json.loads(Path("benchmarks/queries.json").read_text(encoding="utf-8"))
+    assert len(data) >= 10
+    assert {item["language"] for item in data} >= {"en", "pt", "es", "fr", "zh", "ja", "ar"}
+    assert all(item["relevant_domains"] for item in data)

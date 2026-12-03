@@ -1,0 +1,12 @@
+[
+  {"id":"q01","language":"en","query":"Python asyncio official documentation","relevant_domains":["docs.python.org"]},
+  {"id":"q02","language":"pt","query":"documentação oficial FastAPI segurança OAuth2 JWT","relevant_domains":["fastapi.tiangolo.com"]},
+  {"id":"q03","language":"es","query":"documentación oficial de Kubernetes","relevant_domains":["kubernetes.io"]},
+  {"id":"q04","language":"fr","query":"documentation Python traitement asynchrone","relevant_domains":["docs.python.org"]},
+  {"id":"q05","language":"zh","query":"Python 异步编程 官方文档","relevant_domains":["docs.python.org"]},
+  {"id":"q06","language":"ja","query":"Python 非同期プログラミング ドキュメント","relevant_domains":["docs.python.org"]},
+  {"id":"q07","language":"ar","query":"توثيق بايثون البرمجة غير المتزامنة","relevant_domains":["docs.python.org"]},
+  {"id":"q08","language":"en","query":"Model Context Protocol official specification","relevant_domains":["modelcontextprotocol.io"]},
+  {"id":"q09","language":"en","query":"HTTPX official async client documentation","relevant_domains":["python-httpx.org"]},
+  {"id":"q10","language":"en","query":"OWASP API Security Top 10 official","relevant_domains":["owasp.org"]}
+]

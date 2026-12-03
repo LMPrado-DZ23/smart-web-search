@@ -34,7 +34,7 @@ uv pip install searchlight-mcp
 ### Option 2: Install from GitHub
 
 ```bash
-pip install git+https://github.com/McKenzieIT/smart-web-search.git
+pip install git+https://github.com/LMPrado-DZ23/smart-web-search.git
 ```
 
 ## Quick Start — One-Click MCP Setup
@@ -439,8 +439,80 @@ PYTHONPATH=src python benchmarks/benchmark_search.py --limit 7 --output benchmar
 ```
 
 The benchmark reports success rate, latency, result count and domain diversity.
-It measures Searchlight itself; competitor comparisons require configured
-adapters and must use the same query set and rate-limit policy.
+
+### Reproducible competitor benchmark
+
+The repository also contains a public comparison harness. It uses the same
+versioned query set in `benchmarks/queries.json` for every configured provider
+and computes precision@K, recall@K, NDCG@K, domain coverage, availability,
+latency, extracted-content count, citation count and optional estimated cost.
+Relevance is judged at the domain level by the dataset curator; it is explicit,
+versioned and intentionally not presented as exhaustive web relevance.
+
+Run the Searchlight-only baseline without any credentials:
+
+```powershell
+$env:PYTHONPATH = "src"
+$env:SEARCHLIGHT_BENCHMARK_PROVIDERS = "searchlight"
+python benchmarks/benchmark_compare.py --max-results 5 --output benchmark-report-searchlight.json
+```
+
+Run the complete matrix only after configuring the providers you are authorized
+to test. Credentials are read from the environment and never written to the
+repository or report:
+
+```powershell
+$env:BRAVE_SEARCH_API_KEY = "..."
+$env:TAVILY_API_KEY = "..."
+$env:EXA_API_KEY = "..."
+$env:FIRECRAWL_API_KEY = "..."
+$env:SEARXNG_URL = "https://your-instance.example"
+$env:KAGI_API_KEY = "..."
+$env:PERPLEXITY_API_KEY = "..."
+$env:SERPER_API_KEY = "..."
+python benchmarks/benchmark_compare.py --output benchmark-report-comparison.json
+```
+
+Optional wrappers use `OPEN_WEBSEARCH_ENDPOINT`/`OPEN_WEBSEARCH_API_KEY`,
+`AGENT_SEARCH_ENDPOINT`/`AGENT_SEARCH_API_KEY` and
+`JIRO_SEARCH_ENDPOINT`/`JIRO_SEARCH_API_KEY`. Providers without configuration
+are recorded as `not_configured`, never scored as zero and never treated as
+defeated. Set `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` to include an explicit
+cost estimate; unknown pricing remains `null`.
+
+The benchmark does not claim superiority automatically. A provider can only be
+considered for a winner claim when it has complete successful coverage under the
+same query set, K, timeout, region, freshness policy and rate-limit budget.
+The raw report is evidence; conclusions must include the commit, dataset hash,
+provider configuration, timestamp and any missing adapters.
+
+### APIs oficiais para contratar/integrar
+
+Estas são as integrações que fazem sentido para a matriz, sempre usando os
+portais oficiais e planos autorizados:
+
+| Objetivo | API oficial | Variável usada pelo benchmark |
+|---|---|---|
+| Índice web independente, notícias, imagens e vídeos | [Brave Search API](https://api-dashboard.search.brave.com/documentation) | `BRAVE_SEARCH_API_KEY` |
+| Busca para agentes, filtros e conteúdo bruto | [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) | `TAVILY_API_KEY` |
+| Busca semântica e conteúdo relevante | [Exa Search/Contents](https://exa.ai/docs/reference/search) | `EXA_API_KEY` |
+| Scrape, search, crawl e renderização JavaScript | [Firecrawl API](https://docs.firecrawl.dev/features/scrape) | `FIRECRAWL_API_KEY` |
+| Metabusca auto-hospedada | [SearXNG Search API](https://docs.searxng.org/dev/search_api.html) | `SEARXNG_URL` |
+| Busca premium e privacidade | [Kagi API](https://help.kagi.com/kagi/api/api.html) | `KAGI_API_KEY` |
+| Respostas de pesquisa com citações | [Perplexity API](https://docs.perplexity.ai/api-reference/chat-completions) | `PERPLEXITY_API_KEY` |
+| SERP estruturada | [Serper API](https://serper.dev/) | `SERPER_API_KEY` |
+
+`Open-WebSearch`, `Agent Search MCP` e `Jiro Search API` não identificam um
+único contrato oficial inequívoco apenas pelo nome. Não se deve comprar ou
+integrar um endpoint homônimo sem confirmar o repositório, domínio do
+fornecedor, política de dados, SLA e formato da API. O benchmark aceita esses
+provedores por `OPEN_WEBSEARCH_ENDPOINT`, `AGENT_SEARCH_ENDPOINT` e
+`JIRO_SEARCH_ENDPOINT` como adaptadores experimentais, sem afirmar que sejam os
+produtos pretendidos.
+
+Para cada API paga, registre fora do Git: plano, região, data, preço por
+consulta, limite de requisições, política de retenção e versão do contrato.
+Nunca coloque chaves, tokens ou arquivos de cobrança no repositório.
 
 Run with verbose logging:
 

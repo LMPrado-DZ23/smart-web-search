@@ -1,4 +1,4 @@
-# Searchlight benchmark
+# Searchlight benchmarks
 
 Run a public-web smoke benchmark across several languages:
 
@@ -8,6 +8,38 @@ python benchmarks/benchmark_search.py --limit 7 --output benchmark-report.json
 ```
 
 The report measures query success rate, latency, result count, and domain
-diversity. It does not claim a competitor comparison unless a separate adapter
-and the same query set are configured. Never put API keys in benchmark files or
-reports.
+diversity. Never put API keys in benchmark files or reports.
+
+## Public comparison benchmark
+
+`queries.json` is the versioned, shared query set. Each case includes a
+language and curator-judged relevant domain(s). `comparison.py` contains the
+metrics and adapters; `benchmark_compare.py` executes the matrix.
+
+```powershell
+$env:PYTHONPATH = "src"
+$env:SEARCHLIGHT_BENCHMARK_PROVIDERS = "searchlight"
+python benchmarks/benchmark_compare.py --output benchmark-report-searchlight.json
+```
+
+The matrix recognizes Searchlight, Brave, Tavily, Exa, Firecrawl, SearXNG,
+Open-WebSearch, Agent Search, Kagi, Perplexity, Serper and Jiro. API-backed
+providers require credentials or endpoints supplied through environment
+variables documented in the root README. Unconfigured providers are reported as
+`not_configured` and excluded from rankings.
+
+The report includes precision@K, recall@K, NDCG@K, coverage, availability,
+latency, extracted-content count, citation count and optional cost estimates.
+NDCG de-duplicates repeated hits from the same judged domain. It is not valid to
+compare reports unless the query file, K, region, freshness, timeout, rate
+limits, provider plan and timestamp are recorded alongside the report.
+
+## Interpretation rules
+
+- A missing provider is not a score of zero.
+- A provider with partial failures cannot win the complete-coverage comparison.
+- Costs are `null` unless `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` is supplied.
+- Domain judgments are a reproducible sample, not a claim of exhaustive web
+  relevance.
+- Results prove measured behavior for one run; they do not prove permanent
+  superiority over a changing commercial service.

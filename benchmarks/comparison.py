@@ -1,0 +1,333 @@
+"""Reusable metrics and provider adapters for the public comparison benchmark.
+
+The module is deliberately conservative: a provider is marked ``not_configured``
+unless its key/endpoint is present in the environment. It never prints or
+serializes credentials.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import asdict, dataclass
+from math import log2
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+from searchlight.search.base import SearchResult
+from searchlight.search.native import NativeBackend
+
+
+@dataclass(frozen=True)
+class BenchmarkQuery:
+    id: str
+    language: str
+    query: str
+    relevant_domains: tuple[str, ...]
+
+
+@dataclass
+class ProviderResponse:
+    provider: str
+    status: str
+    results: list[SearchResult]
+    latency_ms: int = 0
+    extracted_count: int = 0
+    citation_count: int = 0
+    error: str | None = None
+    estimated_cost_usd: float | None = None
+
+
+def domain_of(url: str) -> str:
+    return urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def _domain_match(actual: str, expected: str) -> bool:
+    return actual == expected or actual.endswith(f".{expected}")
+
+
+def precision_at_k(results: list[SearchResult], relevant_domains: tuple[str, ...], k: int) -> float:
+    ranked = results[:k]
+    if not ranked:
+        return 0.0
+    hits = sum(any(_domain_match(domain_of(item.url), target) for target in relevant_domains) for item in ranked)
+    return hits / len(ranked)
+
+
+def recall_at_k(results: list[SearchResult], relevant_domains: tuple[str, ...], k: int) -> float:
+    found = {domain_of(item.url) for item in results[:k]}
+    hits = sum(any(_domain_match(actual, target) for actual in found) for target in relevant_domains)
+    return hits / len(relevant_domains) if relevant_domains else 0.0
+
+
+def ndcg_at_k(results: list[SearchResult], relevant_domains: tuple[str, ...], k: int) -> float:
+    found_targets: set[str] = set()
+    relevant = []
+    for item in results[:k]:
+        matched = next((target for target in relevant_domains if _domain_match(domain_of(item.url), target)), None)
+        relevant.append(matched is not None and matched not in found_targets)
+        if matched:
+            found_targets.add(matched)
+    dcg = sum((1.0 / log2(index + 2)) for index, is_hit in enumerate(relevant) if is_hit)
+    ideal_hits = min(k, len(relevant_domains))
+    idcg = sum(1.0 / log2(index + 2) for index in range(ideal_hits))
+    return dcg / idcg if idcg else 0.0
+
+
+def score_response(response: ProviderResponse, case: BenchmarkQuery, k: int) -> dict[str, Any]:
+    cost = response.estimated_cost_usd
+    if cost is None and response.status == "ok":
+        configured_cost = os.getenv(f"BENCHMARK_COST_{response.provider.upper()}_USD_PER_QUERY")
+        cost = float(configured_cost) if configured_cost else None
+    return {
+        "provider": response.provider,
+        "query_id": case.id,
+        "language": case.language,
+        "status": response.status,
+        "precision_at_k": round(precision_at_k(response.results, case.relevant_domains, k), 4),
+        "recall_at_k": round(recall_at_k(response.results, case.relevant_domains, k), 4),
+        "ndcg_at_k": round(ndcg_at_k(response.results, case.relevant_domains, k), 4),
+        "coverage": round(recall_at_k(response.results, case.relevant_domains, k), 4),
+        "result_count": len(response.results),
+        "latency_ms": response.latency_ms,
+        "extracted_count": response.extracted_count,
+        "citation_count": response.citation_count or len(response.results),
+        "estimated_cost_usd": cost,
+        "error": response.error,
+    }
+
+
+class ProviderAdapter:
+    name = "provider"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        raise NotImplementedError
+
+
+class SearchlightAdapter(ProviderAdapter):
+    name = "searchlight"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        started = time.monotonic()
+        backend = NativeBackend()
+        try:
+            results = await backend.federated_search(query, max_results=max_results)
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class HttpAdapter(ProviderAdapter):
+    env_key: str = ""
+    endpoint_env: str = ""
+
+    def configured(self) -> bool:
+        return bool(os.getenv(self.env_key) or os.getenv(self.endpoint_env))
+
+    def missing_response(self) -> ProviderResponse:
+        return ProviderResponse(self.name, "not_configured", [], error=f"set {self.env_key}")
+
+
+class BraveAdapter(HttpAdapter):
+    name, env_key = "brave", "BRAVE_SEARCH_API_KEY"
+    endpoint_env = "BRAVE_SEARCH_ENDPOINT"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        endpoint = os.getenv(self.endpoint_env, "https://api.search.brave.com/res/v1/web/search")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(endpoint, params={"q": query, "count": max_results}, headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"})
+                response.raise_for_status()
+                data = response.json().get("web", {}).get("results", [])
+            results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("description", ""), self.name, index + 1) for index, item in enumerate(data)]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class TavilyAdapter(HttpAdapter):
+    name, env_key = "tavily", "TAVILY_API_KEY"
+    endpoint_env = "TAVILY_SEARCH_ENDPOINT"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        endpoint = os.getenv(self.endpoint_env, "https://api.tavily.com/search")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(endpoint, headers={"Authorization": f"Bearer {os.environ[self.env_key]}"}, json={"query": query, "max_results": max_results, "include_raw_content": True})
+                response.raise_for_status()
+                data = response.json().get("results", [])
+            results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("content", ""), self.name, index + 1) for index, item in enumerate(data)]
+            extracted = sum(bool(item.get("raw_content")) for item in data)
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class ExaAdapter(HttpAdapter):
+    name, env_key = "exa", "EXA_API_KEY"
+    endpoint_env = "EXA_SEARCH_ENDPOINT"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        endpoint = os.getenv(self.endpoint_env, "https://api.exa.ai/search")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(endpoint, headers={"x-api-key": os.environ[self.env_key]}, json={"query": query, "numResults": max_results, "contents": {"highlights": {"query": query}}})
+                response.raise_for_status()
+                data = response.json().get("results", [])
+            results = [SearchResult(item.get("title", ""), item.get("url", ""), " ".join(item.get("highlights", []) or []), self.name, index + 1) for index, item in enumerate(data)]
+            extracted = sum(bool(item.get("text") or item.get("highlights")) for item in data)
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class SearxngAdapter(HttpAdapter):
+    name, endpoint_env = "searxng", "SEARXNG_URL"
+    env_key = "SEARXNG_URL"
+
+    def configured(self) -> bool:
+        return bool(os.getenv(self.endpoint_env))
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            endpoint = os.environ[self.endpoint_env].rstrip("/") + "/search"
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(endpoint, params={"q": query, "format": "json", "language": "all"})
+                response.raise_for_status()
+                data = response.json().get("results", [])[:max_results]
+            results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("content", ""), self.name, index + 1) for index, item in enumerate(data)]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class SerperAdapter(HttpAdapter):
+    name, env_key = "serper", "SERPER_API_KEY"
+    endpoint_env = "SERPER_SEARCH_ENDPOINT"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        endpoint = os.getenv(self.endpoint_env, "https://google.serper.dev/search")
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(endpoint, headers={"X-API-KEY": os.environ[self.env_key]}, json={"q": query, "num": max_results})
+                response.raise_for_status()
+                data = response.json().get("organic", [])[:max_results]
+            results = [SearchResult(item.get("title", ""), item.get("link", ""), item.get("snippet", ""), self.name, index + 1) for index, item in enumerate(data)]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class GenericEndpointAdapter(HttpAdapter):
+    """Experimental adapter for MCP/API wrappers with a documented JSON endpoint.
+
+    The parser accepts common ``results``/``data`` arrays. A provider-specific
+    adapter should replace this when its contract is known; no score is implied
+    by having an endpoint variable configured.
+    """
+
+    endpoint_env = ""
+    env_key = ""
+    default_endpoint = ""
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            headers = {"Authorization": f"Bearer {os.environ[self.env_key]}"} if os.getenv(self.env_key) else {}
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers=headers,
+                    json={"query": query, "max_results": max_results},
+                )
+                response.raise_for_status()
+                payload = response.json()
+            data = payload.get("results", payload.get("data", [])) if isinstance(payload, dict) else []
+            results = []
+            for index, item in enumerate(data[:max_results]):
+                if not isinstance(item, dict):
+                    continue
+                url = item.get("url", item.get("link", ""))
+                if url:
+                    results.append(SearchResult(item.get("title", ""), url, item.get("snippet", item.get("content", "")), self.name, index + 1))
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class FirecrawlAdapter(GenericEndpointAdapter):
+    name, env_key = "firecrawl", "FIRECRAWL_API_KEY"
+    endpoint_env = "FIRECRAWL_SEARCH_ENDPOINT"
+    default_endpoint = "https://api.firecrawl.dev/v1/search"
+
+
+class KagiAdapter(GenericEndpointAdapter):
+    name, env_key = "kagi", "KAGI_API_KEY"
+    endpoint_env = "KAGI_SEARCH_ENDPOINT"
+    default_endpoint = "https://kagi.com/api/v0/search"
+
+
+class PerplexityAdapter(GenericEndpointAdapter):
+    name, env_key = "perplexity", "PERPLEXITY_API_KEY"
+    endpoint_env = "PERPLEXITY_SEARCH_ENDPOINT"
+    default_endpoint = "https://api.perplexity.ai/chat/completions"
+
+
+class OpenWebSearchAdapter(GenericEndpointAdapter):
+    name, env_key = "open-websearch", "OPEN_WEBSEARCH_API_KEY"
+    endpoint_env = "OPEN_WEBSEARCH_ENDPOINT"
+
+
+class AgentSearchAdapter(GenericEndpointAdapter):
+    name, env_key = "agent-search", "AGENT_SEARCH_API_KEY"
+    endpoint_env = "AGENT_SEARCH_ENDPOINT"
+
+
+class JiroAdapter(GenericEndpointAdapter):
+    name, env_key = "jiro", "JIRO_SEARCH_API_KEY"
+    endpoint_env = "JIRO_SEARCH_ENDPOINT"
+
+
+def adapters() -> list[ProviderAdapter]:
+    """Return the providers in the public comparison matrix."""
+    available = [
+        SearchlightAdapter(),
+        BraveAdapter(),
+        TavilyAdapter(),
+        ExaAdapter(),
+        FirecrawlAdapter(),
+        SearxngAdapter(),
+        OpenWebSearchAdapter(),
+        AgentSearchAdapter(),
+        KagiAdapter(),
+        PerplexityAdapter(),
+        SerperAdapter(),
+        JiroAdapter(),
+    ]
+    selected = {item.strip() for item in os.getenv("SEARCHLIGHT_BENCHMARK_PROVIDERS", "").split(",") if item.strip()}
+    return [adapter for adapter in available if not selected or adapter.name in selected]
+
+
+def response_to_dict(response: ProviderResponse) -> dict[str, Any]:
+    value = asdict(response)
+    value["results"] = [asdict(item) for item in response.results]
+    return value

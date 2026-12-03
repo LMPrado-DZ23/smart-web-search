@@ -20,6 +20,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 | F4 | ✅ | Ferramentas `onion_read`/`deep_research` com orçamento e fontes rastreáveis | testes mockados e suíte completa |
 | F5 | ✅ | Circuit breaker, pacer por backend e telemetria existente | testes de falha/recuperação e suíte completa |
 | F6 | ✅ | Documentação, configuração e pacote instalável | build, suíte completa e lint global passam |
+| F7 | ✅ | Benchmark público comparável com dataset, métricas e adaptadores sem segredos | relatório Searchlight gerado; suíte, lint e build passam |
 
 ## Current state
 
@@ -49,6 +50,8 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `onion_read(..., mode="preview")` → conteúdo retornado com método `beautifulsoup`; páginas JavaScript podem exigir renderização de navegador.
 - `python -m build --wheel --outdir work-build` → wheel `searchlight_mcp-4.1.0-py3-none-any.whl` construído.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 130 testes passaram; 1 warning opcional de SOCKS.
+- `PYTHONUTF8=1 PYTHONPATH=src SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5` → 9/10 casos `ok`, disponibilidade 0,9; média 3.374,6 ms nos casos `ok`; precision@5 0,2667; recall@5/coverage 0,6667; NDCG@5 0,6034; 1 falha `SearchError`.
+- `python -m ruff check benchmarks tests` → todos os checks passam após inclusão do comparador.
 
 ## Decisions
 
@@ -58,4 +61,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: ampliar adaptadores opcionais de concorrentes ao benchmark, se chaves forem fornecidas fora do repositório; não há aceite para prometer acesso a conteúdo privado, autenticado ou indisponível.
+Próxima fatia: executar a matriz externa completa somente com chaves/planos autorizados e mesma política de região, frescor, timeout e custo; até lá, nenhuma superioridade global é declarada.
