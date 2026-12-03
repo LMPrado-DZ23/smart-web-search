@@ -19,7 +19,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 | F3 | ✅ | Reranking local leve e diversidade por domínio | testes sem dependência de modelo |
 | F4 | ✅ | Ferramentas `onion_read`/`deep_research` com orçamento e fontes rastreáveis | testes mockados e suíte completa |
 | F5 | ✅ | Circuit breaker, pacer por backend e telemetria existente | testes de falha/recuperação e suíte completa |
-| F6 | 🌗 | Documentação, configuração e pacote instalável | build, lint e suíte completa |
+| F6 | ⚠️ | Documentação, configuração e pacote instalável | build e suíte passam; lint global legado ainda pendente |
 
 ## Current state
 
@@ -38,7 +38,10 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 122 testes passaram após RRF e reranking.
 - `python -c "... NativeBackend.federated_search ..."` → API de federação e função RRF importáveis.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 128 testes passaram após F4/F5.
-- `python -m build` → critério de empacotamento pendente de execução.
+- `python -m build` → wheel e sdist construídos com sucesso.
+- `python -m ruff check src/searchlight/processing/ranking.py src/searchlight/search/resilience.py tests/test_ranking.py tests/test_resilience.py tests/test_research.py` → todos os arquivos novos passam.
+- `python -m ruff check src tests` → 72 alertas legados ainda permanecem fora do escopo das fatias novas.
+- `git push origin master` → commit `ba6af1e` publicado em `LMPrado-DZ23/smart-web-search`.
 
 ## Decisions
 
@@ -48,4 +51,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Executar F6: validar build, atualizar documentação final e preparar publicação controlada no GitHub.
+Próxima fatia: reduzir os alertas de lint legados e executar smoke real com Tor somente quando um proxy Tor local estiver disponível.
