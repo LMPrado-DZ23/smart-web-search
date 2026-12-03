@@ -341,6 +341,33 @@ class PerplexityAdapter(GenericEndpointAdapter):
     endpoint_env = "PERPLEXITY_SEARCH_ENDPOINT"
     default_endpoint = "https://api.perplexity.ai/chat/completions"
 
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}"},
+                    json={
+                        "model": os.getenv("PERPLEXITY_MODEL", "sonar"),
+                        "messages": [{"role": "user", "content": query}],
+                        "return_citations": True,
+                    },
+                )
+                response.raise_for_status()
+                payload = response.json()
+            citations = payload.get("citations", [])[:max_results]
+            answer = ""
+            choices = payload.get("choices", [])
+            if choices:
+                answer = choices[0].get("message", {}).get("content", "")
+            results = [SearchResult(f"Perplexity citation {index + 1}", url, answer, self.name, index + 1) for index, url in enumerate(citations) if url]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), 1 if answer else 0, len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
 
 class OpenWebSearchAdapter(GenericEndpointAdapter):
     name, env_key = "open-websearch", "OPEN_WEBSEARCH_API_KEY"

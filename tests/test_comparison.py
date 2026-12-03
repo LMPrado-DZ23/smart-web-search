@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from benchmarks.benchmark_compare import build_run_metadata
 from benchmarks.comparison import (
     BenchmarkQuery,
     ProviderResponse,
@@ -50,3 +51,13 @@ def test_provider_matrix_includes_verified_free_and_paid_candidates(monkeypatch)
     names = {adapter.name for adapter in adapters()}
     assert {"searchlight", "parallel", "langsearch", "tinyfish", "keenable"} <= names
     assert "duckduckgo-instant-answer" in names
+
+
+def test_run_metadata_is_reproducible_without_credentials(tmp_path, monkeypatch):
+    dataset = tmp_path / "queries.json"
+    dataset.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_SHA", "test-commit")
+    metadata = build_run_metadata(dataset, 5, None)
+    assert metadata["git_commit"] == "test-commit"
+    assert len(metadata["dataset_sha256"]) == 64
+    assert "API_KEY" not in json.dumps(metadata)

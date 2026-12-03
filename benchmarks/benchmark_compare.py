@@ -13,11 +13,19 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
+import os
+import platform
+import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
-from comparison import BenchmarkQuery, adapters, score_response
+try:
+    from benchmarks.comparison import BenchmarkQuery, adapters, score_response
+except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
+    from comparison import BenchmarkQuery, adapters, score_response
 
 
 def load_queries(path: Path) -> list[BenchmarkQuery]:
@@ -25,7 +33,33 @@ def load_queries(path: Path) -> list[BenchmarkQuery]:
     return [BenchmarkQuery(item["id"], item["language"], item["query"], tuple(item["relevant_domains"])) for item in data]
 
 
-async def run_comparison(queries: list[BenchmarkQuery], max_results: int, limit: int | None = None) -> dict:
+def build_run_metadata(query_path: Path, max_results: int, limit: int | None) -> dict:
+    """Build provenance without reading or serializing any credential value."""
+    commit = os.getenv("GITHUB_SHA")
+    if not commit:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+        commit = result.stdout.strip() or "unknown"
+    return {
+        "timestamp_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "git_commit": commit,
+        "dataset_sha256": hashlib.sha256(query_path.read_bytes()).hexdigest(),
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "max_results": max_results,
+        "limit": limit,
+        "provider_filter": os.getenv("SEARCHLIGHT_BENCHMARK_PROVIDERS") or "all",
+        "region": os.getenv("BENCHMARK_REGION", "unspecified"),
+        "freshness_policy": os.getenv("BENCHMARK_FRESHNESS_POLICY", "provider-default"),
+        "rate_limit_policy": os.getenv("BENCHMARK_RATE_LIMIT_POLICY", "sequential; provider-default timeout"),
+    }
+
+
+async def run_comparison(
+    queries: list[BenchmarkQuery],
+    max_results: int,
+    limit: int | None = None,
+    run_metadata: dict | None = None,
+) -> dict:
     selected = queries[:limit] if limit else queries
     rows = []
     for adapter in adapters():
@@ -55,6 +89,7 @@ async def run_comparison(queries: list[BenchmarkQuery], max_results: int, limit:
         }
     return {
         "schema_version": "1.0",
+        "run": run_metadata or {},
         "methodology": {
             "query_count": len(selected),
             "k": max_results,
@@ -75,7 +110,15 @@ def main() -> None:
     parser.add_argument("--max-results", type=int, default=5)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = asyncio.run(run_comparison(load_queries(args.queries), max(1, args.max_results), args.limit))
+    max_results = max(1, args.max_results)
+    report = asyncio.run(
+        run_comparison(
+            load_queries(args.queries),
+            max_results,
+            args.limit,
+            build_run_metadata(args.queries, max_results, args.limit),
+        )
+    )
     encoded = json.dumps(report, ensure_ascii=False, indent=2)
     print(encoded if "utf" in (sys.stdout.encoding or "").lower() else json.dumps(report, ensure_ascii=True, indent=2))
     if args.output:
