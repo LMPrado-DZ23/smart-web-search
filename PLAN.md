@@ -44,6 +44,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `git push origin master` → commits `ba6af1e`, `b197990` e `fe0cb0f` publicados em `LMPrado-DZ23/smart-web-search`.
 - Runtime smoke real → busca federada retornou 3 URLs e `fetch_page(https://example.com)` retornou HTTP 200.
 - Structured smoke real → `web_search_structured` retornou JSON válido, backend federado e 3 resultados.
+- Multilingual benchmark → 7/7 consultas bem-sucedidas em en/pt/es/fr/zh/ja/ar, 3 resultados por consulta; média de 4.238 ms.
 - Runtime onion → porta Tor 9050 não está ouvindo; smoke `.onion` permanece não executado.
 
 ## Decisions
@@ -54,4 +55,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: configurar um proxy Tor local para smoke `.onion` e, depois, comparar cobertura/latência contra um conjunto de consultas de benchmark.
+Próxima fatia: configurar um proxy Tor local para smoke `.onion` e adicionar adaptadores opcionais de concorrentes ao benchmark, sem armazenar chaves no repositório.
