@@ -20,7 +20,8 @@
     "repeats": 1,
     "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
     "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers with explicit plan and per-query cost",
-    "credential_policy": "environment only; values are never serialized"
+    "credential_policy": "environment only; values are never serialized",
+    "paired_analysis": "same query_id and repeat; deterministic bootstrap 95% interval"
   },
   "providers": {
     "tavily": {
@@ -1138,5 +1139,148 @@
     }
   ],
   "configured_success_count": 30,
-  "winner_candidates": []
+  "winner_candidates": [],
+  "pairwise_comparisons": [
+    {
+      "provider_a": "exa",
+      "provider_b": "perplexity",
+      "common_rows": 10,
+      "metrics": {
+        "precision_at_k": {
+          "mean_delta_a_minus_b": -0.22,
+          "bootstrap_ci95": [
+            -0.38,
+            -0.08
+          ],
+          "a_wins": 1,
+          "ties": 3,
+          "b_wins": 6
+        },
+        "recall_at_k": {
+          "mean_delta_a_minus_b": 0.0,
+          "bootstrap_ci95": [
+            0.0,
+            0.0
+          ],
+          "a_wins": 0,
+          "ties": 10,
+          "b_wins": 0
+        },
+        "ndcg_at_k": {
+          "mean_delta_a_minus_b": 0.0,
+          "bootstrap_ci95": [
+            0.0,
+            0.0
+          ],
+          "a_wins": 0,
+          "ties": 10,
+          "b_wins": 0
+        },
+        "latency_ms": {
+          "mean_delta_a_minus_b": -1164.1,
+          "bootstrap_ci95": [
+            -1630.0,
+            -727.5
+          ],
+          "a_wins": 0,
+          "ties": 0,
+          "b_wins": 10
+        }
+      }
+    },
+    {
+      "provider_a": "exa",
+      "provider_b": "tavily",
+      "common_rows": 10,
+      "metrics": {
+        "precision_at_k": {
+          "mean_delta_a_minus_b": 0.46,
+          "bootstrap_ci95": [
+            0.32,
+            0.62
+          ],
+          "a_wins": 9,
+          "ties": 1,
+          "b_wins": 0
+        },
+        "recall_at_k": {
+          "mean_delta_a_minus_b": 0.5,
+          "bootstrap_ci95": [
+            0.2,
+            0.8
+          ],
+          "a_wins": 5,
+          "ties": 5,
+          "b_wins": 0
+        },
+        "ndcg_at_k": {
+          "mean_delta_a_minus_b": 0.6308,
+          "bootstrap_ci95": [
+            0.3938,
+            0.8738
+          ],
+          "a_wins": 8,
+          "ties": 2,
+          "b_wins": 0
+        },
+        "latency_ms": {
+          "mean_delta_a_minus_b": 1015.4,
+          "bootstrap_ci95": [
+            782.5,
+            1254.5
+          ],
+          "a_wins": 10,
+          "ties": 0,
+          "b_wins": 0
+        }
+      }
+    },
+    {
+      "provider_a": "perplexity",
+      "provider_b": "tavily",
+      "common_rows": 10,
+      "metrics": {
+        "precision_at_k": {
+          "mean_delta_a_minus_b": 0.68,
+          "bootstrap_ci95": [
+            0.46,
+            0.88
+          ],
+          "a_wins": 9,
+          "ties": 1,
+          "b_wins": 0
+        },
+        "recall_at_k": {
+          "mean_delta_a_minus_b": 0.5,
+          "bootstrap_ci95": [
+            0.2,
+            0.8
+          ],
+          "a_wins": 5,
+          "ties": 5,
+          "b_wins": 0
+        },
+        "ndcg_at_k": {
+          "mean_delta_a_minus_b": 0.6308,
+          "bootstrap_ci95": [
+            0.3938,
+            0.8738
+          ],
+          "a_wins": 8,
+          "ties": 2,
+          "b_wins": 0
+        },
+        "latency_ms": {
+          "mean_delta_a_minus_b": 2179.5,
+          "bootstrap_ci95": [
+            1762.1,
+            2692.4
+          ],
+          "a_wins": 10,
+          "ties": 0,
+          "b_wins": 0
+        }
+      }
+    }
+  ]
 }
