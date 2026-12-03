@@ -87,6 +87,10 @@ as variáveis não secretas `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` e
 continua produzindo o relatório e a leaderboard, mas não habilita alegação de
 vencedor.
 
+Endpoints customizados e o modelo opcional do Perplexity também são lidos de
+Repository Variables (`<PROVIDER>_SEARCH_ENDPOINT` e `PERPLEXITY_MODEL`).
+Deixe-os ausentes para usar os endpoints oficiais padrão do adaptador.
+
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:
 
