@@ -131,8 +131,19 @@ def main() -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--max-results", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--dry-run", action="store_true", help="show provider configuration without making network calls")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.dry_run:
+        print(json.dumps([
+            {
+                "provider": adapter.name,
+                "configured": getattr(adapter, "configured", lambda: True)(),
+                "endpoint_variable": getattr(adapter, "endpoint_env", None) or None,
+            }
+            for adapter in adapters()
+        ], ensure_ascii=False, indent=2))
+        return
     max_results = max(1, args.max_results)
     repeats = max(1, args.repeats)
     report = asyncio.run(

@@ -29,6 +29,14 @@ providers require credentials or endpoints supplied through environment
 variables documented in the root README. Unconfigured providers are reported as
 `not_configured` and excluded from rankings.
 
+Inspect provider configuration without making network calls or reading
+credential values:
+
+```powershell
+$env:PYTHONPATH = "src"
+python benchmarks/benchmark_compare.py --dry-run
+```
+
 DuckDuckGo Instant Answer is intentionally labeled as a complementary factual
 source, not a full SERP provider. Parallel's keyless MCP endpoint is not called
 by the credential-free CI job; its API adapter is opt-in when an authorized API

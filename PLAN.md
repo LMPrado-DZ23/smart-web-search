@@ -57,6 +57,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Provider matrix → adicionados Parallel, LangSearch, TinyFish, Keenable e DuckDuckGo Instant Answer; o último é classificado como fonte factual complementar, não como SERP.
 - `git push origin master` → commit `85b91f9` publicou o manifesto de proveniência; relatório final referencia esse commit.
 - `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --limit 1 --max-results 2 --repeats 2` → duas linhas de repetição registradas, disponibilidade 1,0, média 3.968,5 ms e desvio-padrão 718,5 ms.
+- `PYTHONPATH=src python benchmarks/benchmark_compare.py --dry-run` → configuração auditada sem chamadas de rede e sem exibir valores de credenciais.
 
 ## Decisions
 
