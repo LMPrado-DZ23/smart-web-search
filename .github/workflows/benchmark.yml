@@ -24,7 +24,7 @@ on:
         description: "Repeated runs per query/provider"
         required: true
         type: string
-        default: "1"
+        default: "3"
       region:
         description: "Authorized provider region recorded in the manifest"
         required: true

@@ -56,9 +56,9 @@ deviation.
 The JSON also contains a `leaderboard`, sorted by NDCG, precision, recall and
 latency. `winner_claimable` remains false until at least two configured
 providers achieve complete successful coverage on the full query dataset and
-have explicit plan and per-query cost metadata; a `--limit` smoke run can
-never declare a winner, and a Searchlight-only run can never declare itself
-superior.
+have at least three repeats plus explicit plan and per-query cost metadata; a
+`--limit` smoke run can never declare a winner, and a Searchlight-only run can
+never declare itself superior.
 
 It also emits `pairwise_comparisons` keyed by the same query/repeat pairs.
 Each metric includes the mean delta, deterministic bootstrap 95% interval and

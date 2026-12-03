@@ -206,7 +206,7 @@ async def test_leaderboard_does_not_claim_winner_for_partial_dataset(monkeypatch
     ]
     report = await run_comparison(queries, 2, limit=1)
     assert report["winner_claimable"] is False
-    assert report["winner_reason"] == "requires full dataset, at least two complete providers, explicit plans and per-query costs"
+    assert report["winner_reason"] == "requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs"
 
 
 @pytest.mark.asyncio
@@ -229,6 +229,6 @@ async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
     monkeypatch.setenv("BENCHMARK_COST_TWO_USD_PER_QUERY", "0.02")
     monkeypatch.setenv("BENCHMARK_PLAN_ONE", "test-plan-one")
     monkeypatch.setenv("BENCHMARK_PLAN_TWO", "test-plan-two")
-    report = await run_comparison(queries, 2)
+    report = await run_comparison(queries, 2, repeats=3)
     assert report["winner_claimable"] is True
     assert {item["provider"] for item in report["winner_candidates"]} == {"one", "two"}

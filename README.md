@@ -482,7 +482,8 @@ cost estimate; unknown pricing remains `null`.
 
 The benchmark does not claim superiority automatically. A provider can only be
 considered for a winner claim when it has complete successful coverage under the
-same query set, K, timeout, region, freshness policy and rate-limit budget.
+same query set, K, timeout, region, freshness policy and rate-limit budget, with
+at least three repeats plus explicit plan and cost metadata.
 The raw report is evidence; conclusions must include the commit, dataset hash,
 provider configuration, timestamp and any missing adapters.
 

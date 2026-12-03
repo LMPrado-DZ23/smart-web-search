@@ -19,9 +19,10 @@
     "k": 5,
     "repeats": 1,
     "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
-    "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers with explicit plan and per-query cost",
+    "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers, at least three repeats, explicit plans and per-query costs",
     "credential_policy": "environment only; values are never serialized",
-    "paired_analysis": "same query_id and repeat; deterministic bootstrap 95% interval"
+    "paired_analysis": "same query_id and repeat; deterministic bootstrap 95% interval",
+    "minimum_repeats_for_winner": 3
   },
   "providers": {
     "tavily": {
@@ -625,7 +626,7 @@
     }
   ],
   "winner_claimable": false,
-  "winner_reason": "requires full dataset, at least two complete providers, explicit plans and per-query costs",
+  "winner_reason": "requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs",
   "rows": [
     {
       "provider": "tavily",

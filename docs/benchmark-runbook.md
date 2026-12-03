@@ -105,11 +105,11 @@ Remove-Item Env:SEARCHLIGHT_BENCHMARK_PROVIDERS -ErrorAction SilentlyContinue
 python benchmarks/benchmark_compare.py --max-results 5 --output reports/benchmark-all.json
 ```
 
-Use `--require-comparable` on a full matrix when the command must fail unless
-the report is eligible to claim a winner:
+Use at least three repeats and `--require-comparable` on a full matrix when the
+command must fail unless the report is eligible to claim a winner:
 
 ```powershell
-python benchmarks/benchmark_compare.py --max-results 5 --require-comparable --output reports/benchmark-all.json
+python benchmarks/benchmark_compare.py --max-results 5 --repeats 3 --require-comparable --output reports/benchmark-all.json
 ```
 
 ## 4. Critério de comparação

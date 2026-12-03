@@ -24,6 +24,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+MIN_REPEATS_FOR_WINNER = 3
+
 try:
     from benchmarks.comparison import BenchmarkQuery, adapters, provider_env_key, score_response
 except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
@@ -179,18 +181,18 @@ async def run_comparison(
             "k": max_results,
             "repeats": max(1, repeats),
             "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
-            "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers with explicit plan and per-query cost",
+            "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers, at least three repeats, explicit plans and per-query costs",
             "credential_policy": "environment only; values are never serialized",
         },
         "providers": providers,
         "leaderboard": complete,
         "pairwise_comparisons": pairwise_comparisons(rows),
         "winner_candidates": winner_candidates,
-        "winner_claimable": len(winner_candidates) >= 2 and limit is None,
+        "winner_claimable": len(winner_candidates) >= 2 and limit is None and repeats >= MIN_REPEATS_FOR_WINNER,
         "winner_reason": (
-            "complete dataset, at least two complete providers, explicit plans and per-query costs"
-            if len(winner_candidates) >= 2 and limit is None
-            else "requires full dataset, at least two complete providers, explicit plans and per-query costs"
+            "complete dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs"
+            if len(winner_candidates) >= 2 and limit is None and repeats >= MIN_REPEATS_FOR_WINNER
+            else "requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs"
         ),
         "rows": rows,
         "configured_success_count": len(configured_rows),
