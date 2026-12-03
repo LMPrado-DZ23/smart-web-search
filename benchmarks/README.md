@@ -45,6 +45,10 @@ policy, rate-limit policy and repetition count. This makes provenance checkable
 without exposing credentials. Use `--repeats N` to measure variability; every
 row records its repetition and each provider summary includes latency standard
 deviation.
+The JSON also contains a `leaderboard`, sorted by NDCG, precision, recall and
+latency. `winner_claimable` remains false until at least two configured
+providers achieve complete successful coverage; a Searchlight-only run can
+never declare itself superior.
 
 ## Interpretation rules
 

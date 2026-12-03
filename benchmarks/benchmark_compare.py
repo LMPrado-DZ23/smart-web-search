@@ -94,6 +94,18 @@ async def run_comparison(
             "mean_citation_count": round(sum(row["citation_count"] for row in successful) / len(successful), 2) if successful else None,
             "estimated_cost_usd": sum(costs) if costs and all(cost is not None for cost in costs) else None,
         }
+    eligible = []
+    for provider, bucket in providers.items():
+        summary = bucket["summary"]
+        if summary["configured"] and summary["availability"] == 1.0:
+            eligible.append({
+                "provider": provider,
+                "ndcg_at_k": summary["mean_ndcg_at_k"],
+                "precision_at_k": summary["mean_precision_at_k"],
+                "recall_at_k": summary["mean_recall_at_k"],
+                "latency_ms": summary["mean_latency_ms"],
+            })
+    eligible.sort(key=lambda item: (-item["ndcg_at_k"], -item["precision_at_k"], -item["recall_at_k"], item["latency_ms"]))
     return {
         "schema_version": "1.0",
         "run": run_metadata or {},
@@ -106,6 +118,8 @@ async def run_comparison(
             "credential_policy": "environment only; values are never serialized",
         },
         "providers": providers,
+        "leaderboard": eligible,
+        "winner_claimable": len(eligible) >= 2,
         "rows": rows,
         "configured_success_count": len(configured_rows),
     }

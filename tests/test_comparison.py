@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-from benchmarks.benchmark_compare import build_run_metadata
+import pytest
+
+from benchmarks.benchmark_compare import build_run_metadata, run_comparison
 from benchmarks.comparison import (
     BenchmarkQuery,
     ProviderResponse,
@@ -62,3 +64,22 @@ def test_run_metadata_is_reproducible_without_credentials(tmp_path, monkeypatch)
     assert len(metadata["dataset_sha256"]) == 64
     assert metadata["repeats"] == 2
     assert "API_KEY" not in json.dumps(metadata)
+
+
+@pytest.mark.asyncio
+async def test_leaderboard_does_not_claim_winner_with_one_provider(monkeypatch):
+    from benchmarks import benchmark_compare
+
+    class FakeAdapter:
+        name = "fake"
+
+        async def search(self, query, max_results):
+            return ProviderResponse("fake", "ok", _results(), 10, 1, 2)
+
+    monkeypatch.setattr(benchmark_compare, "adapters", lambda: [FakeAdapter()])
+    report = await run_comparison(
+        [BenchmarkQuery("q", "en", "query", ("docs.python.org",))],
+        2,
+    )
+    assert report["winner_claimable"] is False
+    assert report["leaderboard"][0]["provider"] == "fake"
