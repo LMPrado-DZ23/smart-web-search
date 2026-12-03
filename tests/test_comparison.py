@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,17 @@ async def test_endpoint_without_required_key_is_blocked_by_auth(monkeypatch):
     response = await BraveAdapter().search("query", 1)
     assert response.status == "blocked_by_auth"
     assert response.error == "set BRAVE_SEARCH_API_KEY"
+
+
+def test_require_comparable_cli_fails_for_incomplete_matrix(tmp_path, monkeypatch):
+    from benchmarks import benchmark_compare
+
+    queries = tmp_path / "queries.json"
+    queries.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(benchmark_compare, "adapters", list)
+    monkeypatch.setattr(sys, "argv", ["benchmark_compare.py", "--queries", str(queries), "--require-comparable"])
+    with pytest.raises(SystemExit, match="external matrix is incomplete"):
+        benchmark_compare.main()
 
 
 def test_http_failure_states_are_explicit():
