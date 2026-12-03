@@ -8,6 +8,7 @@ serializes credentials.
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import asdict, dataclass
 from math import log2
@@ -260,6 +261,35 @@ class SerperAdapter(HttpAdapter):
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
+class SerpApiAdapter(HttpAdapter):
+    """Official SerpApi Google engine adapter."""
+
+    name, env_key = "serpapi", "SERPAPI_API_KEY"
+    endpoint_env = "SERPAPI_SEARCH_ENDPOINT"
+    default_endpoint = "https://serpapi.com/search"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.ready():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    params={"engine": "google", "q": query, "api_key": os.environ[self.env_key], "num": max_results, "output": "json"},
+                )
+                response.raise_for_status()
+                data = response.json().get("organic_results", [])[:max_results]
+            results = [
+                SearchResult(item.get("title", ""), item.get("link", ""), item.get("snippet", ""), self.name, index + 1)
+                for index, item in enumerate(data)
+                if isinstance(item, dict) and item.get("link")
+            ]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
 class ParallelAdapter(HttpAdapter):
     name, env_key = "parallel", "PARALLEL_API_KEY"
     endpoint_env = "PARALLEL_SEARCH_ENDPOINT"
@@ -428,6 +458,78 @@ class KagiAdapter(HttpAdapter):
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
+class JinaAdapter(HttpAdapter):
+    """Official Jina Search API adapter using its structured JSON response."""
+
+    name, env_key = "jina", "JINA_API_KEY"
+    endpoint_env = "JINA_SEARCH_ENDPOINT"
+    default_endpoint = "https://s.jina.ai/"
+
+    @staticmethod
+    def _items(payload: Any) -> list[dict[str, Any]]:
+        data = payload.get("data", payload) if isinstance(payload, dict) else payload
+        if isinstance(data, dict):
+            data = data.get("results", data.get("sources", data.get("items", [])))
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict)]
+        if isinstance(data, str):
+            return [{"title": title, "url": url, "content": title} for title, url in re.findall(r"(?:^|\n)\s*(?:[-*]\s*)?\[([^\]]+)\]\((https?://[^)]+)\)", data)]
+        return []
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.ready():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Accept": "application/json", "Content-Type": "application/json"},
+                    json={"q": query, "count": max_results, "respondWith": "no-content"},
+                )
+                response.raise_for_status()
+                data = self._items(response.json())[:max_results]
+            results = [
+                SearchResult(item.get("title", item.get("name", "")), item.get("url", item.get("link", "")), item.get("content", item.get("snippet", "")), self.name, index + 1)
+                for index, item in enumerate(data)
+                if item.get("url", item.get("link", ""))
+            ]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class LinkupAdapter(HttpAdapter):
+    """Official Linkup Search API adapter in searchResults mode."""
+
+    name, env_key = "linkup", "LINKUP_API_KEY"
+    endpoint_env = "LINKUP_SEARCH_ENDPOINT"
+    default_endpoint = "https://api.linkup.so/v1/search"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.ready():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Accept": "application/json", "Content-Type": "application/json"},
+                    json={"q": query, "depth": "standard", "outputType": "searchResults", "maxResults": max_results},
+                )
+                response.raise_for_status()
+                payload = response.json()
+            data = payload.get("results", payload.get("sources", [])) if isinstance(payload, dict) else []
+            results = [
+                SearchResult(item.get("name", item.get("title", "")), item.get("url", ""), item.get("content", item.get("snippet", "")), self.name, index + 1)
+                for index, item in enumerate(data[:max_results])
+                if isinstance(item, dict) and item.get("url")
+            ]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
 class PerplexityAdapter(GenericEndpointAdapter):
     name, env_key = "perplexity", "PERPLEXITY_API_KEY"
     endpoint_env = "PERPLEXITY_SEARCH_ENDPOINT"
@@ -506,6 +608,9 @@ def adapters() -> list[ProviderAdapter]:
         KagiAdapter(),
         PerplexityAdapter(),
         SerperAdapter(),
+        SerpApiAdapter(),
+        JinaAdapter(),
+        LinkupAdapter(),
         JiroAdapter(),
         LangSearchAdapter(),
         TinyFishAdapter(),

@@ -9,8 +9,11 @@ from benchmarks.comparison import (
     BenchmarkQuery,
     BraveAdapter,
     FirecrawlAdapter,
+    JinaAdapter,
     KagiAdapter,
+    LinkupAdapter,
     ProviderResponse,
+    SerpApiAdapter,
     adapters,
     ndcg_at_k,
     precision_at_k,
@@ -125,6 +128,55 @@ async def test_official_firecrawl_and_kagi_response_shapes(monkeypatch):
     kagi = await KagiAdapter().search("query", 1)
     assert kagi.status == "ok"
     assert kagi.results[0].title == "K"
+
+
+@pytest.mark.asyncio
+async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, *args, **kwargs):
+            return FakeResponse(self.payload)
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse(self.payload)
+
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-serpapi")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"organic_results": [{"title": "S", "link": "https://serpapi.com", "snippet": "snippet"}]}))
+    serpapi = await SerpApiAdapter().search("query", 1)
+    assert serpapi.status == "ok"
+    assert serpapi.results[0].url == "https://serpapi.com"
+
+    monkeypatch.setenv("JINA_API_KEY", "test-jina")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"data": {"results": [{"title": "J", "url": "https://jina.ai", "content": "content"}]}}))
+    jina = await JinaAdapter().search("query", 1)
+    assert jina.status == "ok"
+    assert jina.results[0].title == "J"
+
+    monkeypatch.setenv("LINKUP_API_KEY", "test-linkup")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"results": [{"name": "L", "url": "https://linkup.so", "content": "content"}]}))
+    linkup = await LinkupAdapter().search("query", 1)
+    assert linkup.status == "ok"
+    assert linkup.results[0].title == "L"
 
 
 @pytest.mark.asyncio
