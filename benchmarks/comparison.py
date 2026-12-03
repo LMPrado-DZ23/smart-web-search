@@ -44,6 +44,19 @@ def provider_env_key(provider: str) -> str:
     return provider.upper().replace("-", "_")
 
 
+def response_status(exc: Exception) -> str:
+    """Map HTTP failures to explicit benchmark states without exposing bodies."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in {401, 403}:
+            return "blocked_by_auth"
+        if status == 429:
+            return "rate_limited"
+        if status == 408 or 500 <= status <= 599:
+            return "transient_error"
+    return "error"
+
+
 def domain_of(url: str) -> str:
     return urlsplit(url).netloc.lower().removeprefix("www.")
 
@@ -120,7 +133,7 @@ class SearchlightAdapter(ProviderAdapter):
             results = await backend.federated_search(query, max_results=max_results)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class HttpAdapter(ProviderAdapter):
@@ -159,7 +172,7 @@ class BraveAdapter(HttpAdapter):
             results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("description", ""), self.name, index + 1) for index, item in enumerate(data)]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class TavilyAdapter(HttpAdapter):
@@ -180,7 +193,7 @@ class TavilyAdapter(HttpAdapter):
             extracted = sum(bool(item.get("raw_content")) for item in data)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class ExaAdapter(HttpAdapter):
@@ -201,7 +214,7 @@ class ExaAdapter(HttpAdapter):
             extracted = sum(bool(item.get("text") or item.get("highlights")) for item in data)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class SearxngAdapter(HttpAdapter):
@@ -224,7 +237,7 @@ class SearxngAdapter(HttpAdapter):
             results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("content", ""), self.name, index + 1) for index, item in enumerate(data)]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class SerperAdapter(HttpAdapter):
@@ -244,7 +257,7 @@ class SerperAdapter(HttpAdapter):
             results = [SearchResult(item.get("title", ""), item.get("link", ""), item.get("snippet", ""), self.name, index + 1) for index, item in enumerate(data)]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class ParallelAdapter(HttpAdapter):
@@ -269,7 +282,7 @@ class ParallelAdapter(HttpAdapter):
             results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("excerpt", item.get("description", "")), self.name, index + 1) for index, item in enumerate(data) if item.get("url")]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class DuckDuckGoInstantAdapter(ProviderAdapter):
@@ -294,7 +307,7 @@ class DuckDuckGoInstantAdapter(ProviderAdapter):
                     results.append(SearchResult(item.get("Text", ""), item["FirstURL"], item.get("Text", ""), self.name, len(results) + 1))
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class GenericEndpointAdapter(HttpAdapter):
@@ -333,7 +346,7 @@ class GenericEndpointAdapter(HttpAdapter):
                     results.append(SearchResult(item.get("title", ""), url, item.get("snippet", item.get("content", "")), self.name, index + 1))
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class FirecrawlAdapter(HttpAdapter):
@@ -375,7 +388,7 @@ class FirecrawlAdapter(HttpAdapter):
             extracted = sum(bool(item.get("markdown") or item.get("summary")) for item in data[:max_results] if isinstance(item, dict))
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class KagiAdapter(HttpAdapter):
@@ -412,7 +425,7 @@ class KagiAdapter(HttpAdapter):
             ]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class PerplexityAdapter(GenericEndpointAdapter):
@@ -445,7 +458,7 @@ class PerplexityAdapter(GenericEndpointAdapter):
             results = [SearchResult(f"Perplexity citation {index + 1}", url, answer, self.name, index + 1) for index, url in enumerate(citations) if url]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), 1 if answer else 0, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
 class OpenWebSearchAdapter(GenericEndpointAdapter):
@@ -507,3 +520,4 @@ def response_to_dict(response: ProviderResponse) -> dict[str, Any]:
     value = asdict(response)
     value["results"] = [asdict(item) for item in response.results]
     return value
+

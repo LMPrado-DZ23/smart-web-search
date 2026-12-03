@@ -14,6 +14,7 @@ from benchmarks.comparison import (
     ndcg_at_k,
     precision_at_k,
     recall_at_k,
+    response_status,
     score_response,
 )
 from searchlight.search.base import SearchResult
@@ -132,6 +133,15 @@ async def test_endpoint_without_required_key_is_blocked_by_auth(monkeypatch):
     response = await BraveAdapter().search("query", 1)
     assert response.status == "blocked_by_auth"
     assert response.error == "set BRAVE_SEARCH_API_KEY"
+
+
+def test_http_failure_states_are_explicit():
+    import httpx
+
+    request = httpx.Request("GET", "https://example.test")
+    assert response_status(httpx.HTTPStatusError("unauthorized", request=request, response=httpx.Response(401, request=request))) == "blocked_by_auth"
+    assert response_status(httpx.HTTPStatusError("limited", request=request, response=httpx.Response(429, request=request))) == "rate_limited"
+    assert response_status(httpx.HTTPStatusError("upstream", request=request, response=httpx.Response(503, request=request))) == "transient_error"
 
 
 @pytest.mark.asyncio
