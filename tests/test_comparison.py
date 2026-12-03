@@ -14,6 +14,7 @@ from benchmarks.comparison import (
     LinkupAdapter,
     ProviderResponse,
     SerpApiAdapter,
+    TavilyAdapter,
     adapters,
     ndcg_at_k,
     precision_at_k,
@@ -186,6 +187,11 @@ async def test_endpoint_without_required_key_is_blocked_by_auth(monkeypatch):
     response = await BraveAdapter().search("query", 1)
     assert response.status == "blocked_by_auth"
     assert response.error == "set BRAVE_SEARCH_API_KEY"
+
+
+def test_empty_optional_endpoint_uses_official_default(monkeypatch):
+    monkeypatch.setenv("TAVILY_SEARCH_ENDPOINT", "")
+    assert TavilyAdapter().endpoint("https://api.tavily.com/search") == "https://api.tavily.com/search"
 
 
 def test_require_comparable_cli_fails_for_incomplete_matrix(tmp_path, monkeypatch):

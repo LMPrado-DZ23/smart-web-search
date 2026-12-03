@@ -150,6 +150,10 @@ class HttpAdapter(ProviderAdapter):
     def ready(self) -> bool:
         return self.configured() and not self.auth_missing()
 
+    def endpoint(self, default: str = "") -> str:
+        """Use the documented default when CI exports an optional variable empty."""
+        return os.getenv(self.endpoint_env) or default
+
     def missing_response(self) -> ProviderResponse:
         if self.auth_missing():
             return ProviderResponse(self.name, "blocked_by_auth", [], error=f"set {self.env_key}")
@@ -164,7 +168,7 @@ class BraveAdapter(HttpAdapter):
         if not self.ready():
             return self.missing_response()
         started = time.monotonic()
-        endpoint = os.getenv(self.endpoint_env, "https://api.search.brave.com/res/v1/web/search")
+        endpoint = self.endpoint("https://api.search.brave.com/res/v1/web/search")
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.get(endpoint, params={"q": query, "count": max_results}, headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"})
@@ -184,7 +188,7 @@ class TavilyAdapter(HttpAdapter):
         if not self.ready():
             return self.missing_response()
         started = time.monotonic()
-        endpoint = os.getenv(self.endpoint_env, "https://api.tavily.com/search")
+        endpoint = self.endpoint("https://api.tavily.com/search")
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(endpoint, headers={"Authorization": f"Bearer {os.environ[self.env_key]}"}, json={"query": query, "max_results": max_results, "include_raw_content": True})
@@ -205,7 +209,7 @@ class ExaAdapter(HttpAdapter):
         if not self.ready():
             return self.missing_response()
         started = time.monotonic()
-        endpoint = os.getenv(self.endpoint_env, "https://api.exa.ai/search")
+        endpoint = self.endpoint("https://api.exa.ai/search")
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(endpoint, headers={"x-api-key": os.environ[self.env_key]}, json={"query": query, "numResults": max_results, "contents": {"highlights": {"query": query}}})
@@ -249,7 +253,7 @@ class SerperAdapter(HttpAdapter):
         if not self.ready():
             return self.missing_response()
         started = time.monotonic()
-        endpoint = os.getenv(self.endpoint_env, "https://google.serper.dev/search")
+        endpoint = self.endpoint("https://google.serper.dev/search")
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(endpoint, headers={"X-API-KEY": os.environ[self.env_key]}, json={"q": query, "num": max_results})
@@ -275,7 +279,7 @@ class SerpApiAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.get(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     params={"engine": "google", "q": query, "api_key": os.environ[self.env_key], "num": max_results, "output": "json"},
                 )
                 response.raise_for_status()
@@ -302,7 +306,7 @@ class ParallelAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"x-api-key": os.environ[self.env_key]},
                     json={"objective": query, "max_results": max_results},
                 )
@@ -360,7 +364,7 @@ class GenericEndpointAdapter(HttpAdapter):
             headers = {"Authorization": f"Bearer {os.environ[self.env_key]}"} if os.getenv(self.env_key) else {}
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers=headers,
                     json={"query": query, "max_results": max_results},
                 )
@@ -391,7 +395,7 @@ class FirecrawlAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=60) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json"},
                     json={
                         "query": query,
@@ -433,7 +437,7 @@ class KagiAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json", "Accept": "application/json"},
                     json={"query": query, "workflow": "search"},
                 )
@@ -483,7 +487,7 @@ class JinaAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=60) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Accept": "application/json", "Content-Type": "application/json"},
                     json={"q": query, "count": max_results, "respondWith": "no-content"},
                 )
@@ -513,7 +517,7 @@ class LinkupAdapter(HttpAdapter):
         try:
             async with httpx.AsyncClient(timeout=60) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Accept": "application/json", "Content-Type": "application/json"},
                     json={"q": query, "depth": "standard", "outputType": "searchResults", "maxResults": max_results},
                 )
@@ -542,10 +546,10 @@ class PerplexityAdapter(GenericEndpointAdapter):
         try:
             async with httpx.AsyncClient(timeout=60) as client:
                 response = await client.post(
-                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    self.endpoint(self.default_endpoint),
                     headers={"Authorization": f"Bearer {os.environ[self.env_key]}"},
                     json={
-                        "model": os.getenv("PERPLEXITY_MODEL", "sonar"),
+                        "model": os.getenv("PERPLEXITY_MODEL") or "sonar",
                         "messages": [{"role": "user", "content": query}],
                         "return_citations": True,
                     },
