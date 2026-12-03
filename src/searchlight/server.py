@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -164,6 +165,37 @@ def _results_to_markdown(
         lines.append(f"   {r.snippet}\n")
 
     return "\n".join(lines)
+
+
+def _results_to_structured(
+    query: str,
+    results: list[SearchResult],
+    elapsed_ms: int,
+    backend_name: str,
+    *,
+    errors: list[str] | None = None,
+) -> str:
+    """Render a stable JSON envelope for programmatic MCP consumers."""
+    payload = {
+        "query": query,
+        "backend": backend_name,
+        "elapsed_ms": elapsed_ms,
+        "result_count": len(results),
+        "errors": errors or [],
+        "results": [
+            {
+                "rank": result.rank,
+                "title": result.title,
+                "url": result.url,
+                "snippet": result.snippet,
+                "source": result.source,
+                "source_type": result.source_type or _classify_source(result.url),
+                "date": result.date,
+            }
+            for result in results
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
 def _read_to_markdown(data: dict, max_length: int = 10000, cache_status: str = "MISS") -> str:
@@ -364,6 +396,35 @@ async def web_search(
     except Exception as e:
         _stats.record("error", 0, error=True)
         return _error_markdown(e, {"query": query[:50]})
+
+
+@mcp.tool()
+async def web_search_structured(
+    query: str,
+    max_results: int = 10,
+    backend: str | None = None,
+) -> str:
+    """Search and return a stable JSON envelope for downstream agents."""
+    clean_query, _ = sanitize_query(query)
+    max_results = max(1, min(max_results, 20))
+    started = time.monotonic()
+    try:
+        results, backend_name, _ = await _search_with_fallback(
+            query=clean_query,
+            max_results=max_results,
+            backend_override=backend,
+        )
+        for result in results:
+            result.source_type = _classify_source(result.url)
+        results = rerank_results(clean_query, filter_results(deduplicate(results)), limit=max_results)
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return _results_to_structured(clean_query, results, elapsed_ms, backend_name)
+    except SearchError as exc:
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return _results_to_structured(clean_query, [], elapsed_ms, "error", errors=exc.tried_backends)
+    except Exception as exc:
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return _results_to_structured(clean_query, [], elapsed_ms, "error", errors=[type(exc).__name__])
 
 
 @mcp.tool()
@@ -697,6 +758,8 @@ async def search_config(action: str, backend: str | None = None) -> str:
         return (
             f"## Searchlight v4.0\n\n"
             f"- **Native Backend**: {native._preferred}\n"
+            f"- **Federated auto mode**: enabled\n"
+            f"- **Onion access**: {'enabled' if cfg.onion_enabled else 'disabled'}\n"
             f"- **Engine status**: {engine_status}\n"
             f"- **Max content**: {cfg.max_content_length:,} chars\n\n"
             f"### Cache\n"

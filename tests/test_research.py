@@ -1,5 +1,7 @@
 import pytest
 
+from searchlight.search.base import SearchResult
+
 
 def test_research_query_expansion_is_bounded():
     from searchlight.server import _research_queries
@@ -34,3 +36,20 @@ async def test_onion_read_requires_opt_in(monkeypatch):
     server._config = None
     output = await server.onion_read("http://exampleexampleexampleexampleexampleexampleexampleexample.onion")
     assert "disabled" in output.lower()
+
+
+@pytest.mark.asyncio
+async def test_structured_search_returns_stable_json(monkeypatch):
+    import json
+
+    from searchlight import server
+
+    async def fake_search(**kwargs):
+        return [SearchResult("Python", "https://docs.python.org", "Python documentation snippet", "test", 1)], "test", 4
+
+    monkeypatch.setattr(server, "_search_with_fallback", fake_search)
+    payload = json.loads(await server.web_search_structured("Python"))
+    assert payload["backend"] == "test"
+    assert payload["result_count"] == 1
+    assert payload["results"][0]["url"] == "https://docs.python.org"
+    assert payload["errors"] == []

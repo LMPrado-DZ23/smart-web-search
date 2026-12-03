@@ -9,7 +9,7 @@ Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and a
 - **Zero cost** — Free search via native HTTP scraping (Bing, Baidu, Yandex, Brave, DuckDuckGo)
 - **Zero config** — Works out of the box with `auto` backend and language-aware routing
 - **7 search engines** with automatic failover and reachability probing
-- **4 MCP tools** — `web_search`, `web_read`, `web_search_and_read`, `search_config`
+- **7 MCP tools** — web search, structured search, page reading, deep research, onion reading, combined research, and configuration
 - **Quality Site Library** — Auto-enhances queries with authoritative sources (Anthropic, OpenAI, MCP docs, LangChain, etc.)
 - **Smart content extraction** — trafilatura → readability → BeautifulSoup fallback chain with quality scoring
 - **JS page rendering** — Automatic Jina AI proxy fallback for JavaScript-rendered pages
@@ -214,6 +214,13 @@ web_search(query="Python asyncio tutorial", max_results=10, time_range="month")
 | language | string | null | Language code (zh, en, ja, etc.) |
 | time_range | string | null | "day", "week", "month", "year" |
 | backend | string | null | Override backend for this search |
+
+### web_search_structured
+
+Returns the federated search as JSON with stable fields for downstream agents:
+`rank`, `title`, `url`, `snippet`, `source`, `source_type`, backend, latency,
+and provider errors. Use it when an application needs structured data instead of
+Markdown.
 
 ### web_read
 
