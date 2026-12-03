@@ -41,7 +41,9 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `python -m build` → wheel e sdist construídos com sucesso.
 - `python -m ruff check src/searchlight/processing/ranking.py src/searchlight/search/resilience.py tests/test_ranking.py tests/test_resilience.py tests/test_research.py` → todos os arquivos novos passam.
 - `python -m ruff check src tests` → 72 alertas legados ainda permanecem fora do escopo das fatias novas.
-- `git push origin master` → commit `ba6af1e` publicado em `LMPrado-DZ23/smart-web-search`.
+- `git push origin master` → commits `ba6af1e`, `b197990` e `fe0cb0f` publicados em `LMPrado-DZ23/smart-web-search`.
+- Runtime smoke real → busca federada retornou 3 URLs e `fetch_page(https://example.com)` retornou HTTP 200.
+- Runtime onion → porta Tor 9050 não está ouvindo; smoke `.onion` permanece não executado.
 
 ## Decisions
 
@@ -51,4 +53,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: reduzir os alertas de lint legados e executar smoke real com Tor somente quando um proxy Tor local estiver disponível.
+Próxima fatia: configurar um proxy Tor local para smoke `.onion` e, depois, comparar cobertura/latência contra um conjunto de consultas de benchmark.
