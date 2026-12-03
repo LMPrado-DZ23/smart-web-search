@@ -98,7 +98,11 @@ def score_response(response: ProviderResponse, case: BenchmarkQuery, k: int) -> 
     cost = response.estimated_cost_usd
     if cost is None and response.status == "ok":
         configured_cost = os.getenv(f"BENCHMARK_COST_{provider_env_key(response.provider)}_USD_PER_QUERY")
-        cost = float(configured_cost) if configured_cost else None
+        if configured_cost:
+            try:
+                cost = float(configured_cost)
+            except ValueError:
+                cost = None
     return {
         "provider": response.provider,
         "query_id": case.id,

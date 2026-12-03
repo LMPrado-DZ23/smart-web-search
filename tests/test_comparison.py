@@ -90,6 +90,13 @@ def test_dry_run_metadata_names_cost_and_plan_without_values(monkeypatch):
     assert metadata["plan_configured"] is True
 
 
+def test_invalid_cost_is_not_serialized_as_a_comparable_value(monkeypatch):
+    case = BenchmarkQuery("q", "en", "query", ("docs.python.org",))
+    monkeypatch.setenv("BENCHMARK_COST_TEST_USD_PER_QUERY", "not-a-number")
+    row = score_response(ProviderResponse("test", "ok", _results()), case, 2)
+    assert row["estimated_cost_usd"] is None
+
+
 @pytest.mark.asyncio
 async def test_official_firecrawl_and_kagi_response_shapes(monkeypatch):
     from benchmarks import comparison
