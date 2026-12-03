@@ -432,6 +432,16 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
+Run the multilingual retrieval benchmark:
+
+```bash
+PYTHONPATH=src python benchmarks/benchmark_search.py --limit 7 --output benchmark-report.json
+```
+
+The benchmark reports success rate, latency, result count and domain diversity.
+It measures Searchlight itself; competitor comparisons require configured
+adapters and must use the same query set and rate-limit policy.
+
 Run with verbose logging:
 
 ```bash

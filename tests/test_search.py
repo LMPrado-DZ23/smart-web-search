@@ -168,7 +168,7 @@ class TestNativeBackend:
         assert chain[0][0] == "brave"
         assert chain[1][0] == "duckduckgo"
         assert chain[2][0] == "bing_intl"
-        assert chain[3][0] == "baidu"
+        assert chain[3][0] == "yandex"
 
     def test_build_failover_chain_auto_chinese(self):
         from searchlight.search.native import NativeBackend

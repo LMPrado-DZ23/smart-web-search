@@ -184,6 +184,7 @@ class NativeBackend(SearchBackend):
             ("brave", self._search_brave),
             ("duckduckgo", self._search_duckduckgo),
             ("bing_intl", self._search_bing_intl),
+            ("yandex", self._search_yandex),
             ("baidu", self._search_baidu),
         ]
         chinese_chain = [
