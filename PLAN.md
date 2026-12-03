@@ -50,11 +50,12 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `onion_read(..., mode="preview")` → conteúdo retornado com método `beautifulsoup`; páginas JavaScript podem exigir renderização de navegador.
 - `python -m build --wheel --outdir work-build` → wheel `searchlight_mcp-4.1.0-py3-none-any.whl` construído.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 130 testes passaram; 1 warning opcional de SOCKS.
-- `PYTHONUTF8=1 PYTHONPATH=src SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5` → 9/10 casos `ok`, disponibilidade 0,9; média 3.374,6 ms nos casos `ok`; precision@5 0,2667; recall@5/coverage 0,6667; NDCG@5 0,6034; 1 falha `SearchError`.
+- `PYTHONUTF8=1 PYTHONPATH=src SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5` → relatório com manifesto em `benchmark-report-searchlight.json`; 10/10 casos `ok`, disponibilidade 1,0; média 3.363,6 ms; precision@5 0,20; recall@5/coverage 0,50; NDCG@5 0,4131; dataset SHA-256 `bc37b7e5...03bd`.
 - `python -m ruff check benchmarks tests` → todos os checks passam após inclusão do comparador.
 - `.github/workflows/benchmark.yml` → workflow público publicado para repetir lint, suíte, build e baseline sem credenciais; relatório sobe como artifact.
 - `git push origin master` → commit `93998c2` publicou o workflow de benchmark.
 - Provider matrix → adicionados Parallel, LangSearch, TinyFish, Keenable e DuckDuckGo Instant Answer; o último é classificado como fonte factual complementar, não como SERP.
+- `git push origin master` → commit `85b91f9` publicou o manifesto de proveniência; relatório final referencia esse commit.
 
 ## Decisions
 
