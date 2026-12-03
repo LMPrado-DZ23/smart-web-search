@@ -19,7 +19,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 | F3 | ✅ | Reranking local leve e diversidade por domínio | testes sem dependência de modelo |
 | F4 | ✅ | Ferramentas `onion_read`/`deep_research` com orçamento e fontes rastreáveis | testes mockados e suíte completa |
 | F5 | ✅ | Circuit breaker, pacer por backend e telemetria existente | testes de falha/recuperação e suíte completa |
-| F6 | ⚠️ | Documentação, configuração e pacote instalável | build e suíte passam; lint global legado ainda pendente |
+| F6 | ✅ | Documentação, configuração e pacote instalável | build, suíte completa e lint global passam |
 
 ## Current state
 
@@ -34,18 +34,21 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `rg -n "AVAILABLE_BACKENDS|def web_search|def web_read|def web_search_and_read|def search_config" src tests` → pontos de extensão identificados.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 118 testes passaram; 1 warning de dependência SOCKS.
 - `python -c "from searchlight.server import web_read ..."` → servidor importado, onion desabilitado por padrão e IP privado bloqueado.
-- `python -m ruff check src tests` → 72 alertas preexistentes; lint não é critério fechado de F1.
+- `python -m ruff check src tests benchmarks` → todos os checks passam.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 122 testes passaram após RRF e reranking.
 - `python -c "... NativeBackend.federated_search ..."` → API de federação e função RRF importáveis.
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 128 testes passaram após F4/F5.
 - `python -m build` → wheel e sdist construídos com sucesso.
 - `python -m ruff check src/searchlight/processing/ranking.py src/searchlight/search/resilience.py tests/test_ranking.py tests/test_resilience.py tests/test_research.py` → todos os arquivos novos passam.
-- `python -m ruff check src tests` → 72 alertas legados ainda permanecem fora do escopo das fatias novas.
-- `git push origin master` → commits `ba6af1e`, `b197990` e `fe0cb0f` publicados em `LMPrado-DZ23/smart-web-search`.
+- `git push origin master` → commit `72f7149` publicado em `LMPrado-DZ23/smart-web-search`.
 - Runtime smoke real → busca federada retornou 3 URLs e `fetch_page(https://example.com)` retornou HTTP 200.
 - Structured smoke real → `web_search_structured` retornou JSON válido, backend federado e 3 resultados.
 - Multilingual benchmark → 7/7 consultas bem-sucedidas em en/pt/es/fr/zh/ja/ar, 3 resultados por consulta; média de 4.238 ms.
-- Runtime onion → porta Tor 9050 não está ouvindo; smoke `.onion` permanece não executado.
+- `winget install --id TorProject.TorBrowser --exact --silent --accept-source-agreements --accept-package-agreements` → Tor Browser instalado.
+- Smoke de transporte `.onion` via `socks5://127.0.0.1:9050` → HTTP 301→200 e 255.302 bytes recebidos da URL pública DuckDuckGo Onion.
+- `onion_read(..., mode="preview")` → conteúdo retornado com método `beautifulsoup`; páginas JavaScript podem exigir renderização de navegador.
+- `python -m build --wheel --outdir work-build` → wheel `searchlight_mcp-4.1.0-py3-none-any.whl` construído.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 130 testes passaram; 1 warning opcional de SOCKS.
 
 ## Decisions
 
@@ -55,4 +58,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: configurar um proxy Tor local para smoke `.onion` e adicionar adaptadores opcionais de concorrentes ao benchmark, sem armazenar chaves no repositório.
+Próxima fatia: ampliar adaptadores opcionais de concorrentes ao benchmark, se chaves forem fornecidas fora do repositório; não há aceite para prometer acesso a conteúdo privado, autenticado ou indisponível.
