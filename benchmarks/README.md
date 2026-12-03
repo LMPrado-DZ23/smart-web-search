@@ -49,10 +49,14 @@ compare reports unless the query file, K, region, freshness, timeout, rate
 limits, provider plan and timestamp are recorded alongside the report.
 Every report now includes a `run` manifest with the UTC timestamp, Git commit,
 SHA-256 of `queries.json`, Python/platform, provider filter, region, freshness
-policy, rate-limit policy and repetition count. This makes provenance checkable
+policy, rate-limit policy, request delay and repetition count. This makes provenance checkable
 without exposing credentials. Use `--repeats N` to measure variability; every
 row records its repetition and each provider summary includes latency standard
 deviation.
+Set `BENCHMARK_REQUEST_DELAY_SECONDS` or the provider-specific
+`BENCHMARK_DELAY_<PROVIDER>_SECONDS` to respect authorized rate limits. The
+external workflow defaults to one second between calls; a run must retain the
+same delay policy for fair comparison.
 The JSON also contains a `leaderboard`, sorted by NDCG, precision, recall and
 latency. `winner_claimable` remains false until at least two configured
 providers achieve complete successful coverage on the full query dataset and

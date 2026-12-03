@@ -104,6 +104,7 @@ jobs:
           BENCHMARK_REGION: ${{ inputs.region }}
           BENCHMARK_FRESHNESS_POLICY: provider-default
           BENCHMARK_RATE_LIMIT_POLICY: sequential; provider-default timeout
+          BENCHMARK_REQUEST_DELAY_SECONDS: ${{ vars.BENCHMARK_REQUEST_DELAY_SECONDS || '1.0' }}
           PARALLEL_API_KEY: ${{ secrets.PARALLEL_API_KEY }}
           BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}

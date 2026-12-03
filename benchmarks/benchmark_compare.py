@@ -106,6 +106,7 @@ def build_run_metadata(query_path: Path, max_results: int, limit: int | None, re
         "region": os.getenv("BENCHMARK_REGION", "unspecified"),
         "freshness_policy": os.getenv("BENCHMARK_FRESHNESS_POLICY", "provider-default"),
         "rate_limit_policy": os.getenv("BENCHMARK_RATE_LIMIT_POLICY", "sequential; provider-default timeout"),
+        "request_delay_seconds": os.getenv("BENCHMARK_REQUEST_DELAY_SECONDS", "0"),
     }
 
 
@@ -142,6 +143,13 @@ async def run_comparison(
                 row = score_response(response, case, max_results)
                 row["repeat"] = repeat
                 rows.append(row)
+                delay_value = os.getenv(f"BENCHMARK_DELAY_{provider_env_key(adapter.name)}_SECONDS") or os.getenv("BENCHMARK_REQUEST_DELAY_SECONDS", "0")
+                try:
+                    delay_seconds = max(0.0, float(delay_value))
+                except ValueError:
+                    delay_seconds = 0.0
+                if delay_seconds:
+                    await asyncio.sleep(delay_seconds)
     configured_rows = [row for row in rows if row["status"] == "ok"]
     providers: dict[str, dict] = {}
     for row in rows:

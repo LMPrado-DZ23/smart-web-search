@@ -73,6 +73,7 @@ def test_run_metadata_is_reproducible_without_credentials(tmp_path, monkeypatch)
     assert metadata["git_commit"] == "test-commit"
     assert len(metadata["dataset_sha256"]) == 64
     assert metadata["repeats"] == 2
+    assert metadata["request_delay_seconds"] == "0"
     assert "API_KEY" not in json.dumps(metadata)
 
 

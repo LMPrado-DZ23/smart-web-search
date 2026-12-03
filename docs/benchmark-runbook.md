@@ -15,6 +15,7 @@ region: <região do plano>
 freshness_policy: <provider-default ou regra comum>
 timeout: 30s para API; 60s para resposta com pesquisa
 rate_limit_policy: sequential; provider-default timeout
+request_delay_seconds: 1.0 for the external workflow, unless the provider plan requires more
 cost_policy: preço publicado do plano em <data>
 ```
 
@@ -24,6 +25,7 @@ Passe a parte não secreta da política no ambiente:
 $env:BENCHMARK_REGION = "us-east"
 $env:BENCHMARK_FRESHNESS_POLICY = "provider-default"
 $env:BENCHMARK_RATE_LIMIT_POLICY = "sequential; provider-default timeout"
+$env:BENCHMARK_REQUEST_DELAY_SECONDS = "1.0"
 ```
 
 ## 2. Configure somente o provedor que será medido
