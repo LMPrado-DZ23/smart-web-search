@@ -104,6 +104,11 @@ diagnóstico para registrar provedores configurados, ausentes ou bloqueados sem
 declarar vencedor. Isso é intencional e evita transformar uma matriz parcial em
 marketing.
 
+Diagnóstico público mais recente: [run 47230192890](https://github.com/LMPrado-DZ23/smart-web-search/actions/runs/47230192890).
+Ele executou os 11 nomes-alvo com 10 consultas, K=5 e 3 repetições. Rate limits,
+respostas que não são JSON SearXNG e provedores sem configuração permanecem
+visíveis no relatório; não são convertidos em zero nem ocultados.
+
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:
 
