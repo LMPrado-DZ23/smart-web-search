@@ -91,6 +91,12 @@ Endpoints customizados e o modelo opcional do Perplexity também são lidos de
 Repository Variables (`<PROVIDER>_SEARCH_ENDPOINT` e `PERPLEXITY_MODEL`).
 Deixe-os ausentes para usar os endpoints oficiais padrão do adaptador.
 
+O job externo tem um gate obrigatório: ele falha se o relatório não tiver pelo
+menos dois provedores com dataset completo, plano e custo por consulta. Isso é
+intencional; o job baseline continua disponível para diagnósticos sem
+credenciais, enquanto o job externo só fica verde quando produz evidência
+comparável.
+
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:
 

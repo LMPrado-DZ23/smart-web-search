@@ -165,6 +165,10 @@ jobs:
           --repeats "${{ inputs.repeats }}"
           --output benchmark-report-external.json
 
+      - name: Require complete comparable matrix
+        run: >-
+          python -c "import json; r=json.load(open('benchmark-report-external.json', encoding='utf-8')); raise SystemExit('external matrix is incomplete: configure at least two providers with full coverage, plan and cost') if not r['winner_claimable'] else print('complete comparable matrix verified')"
+
       - name: Upload external matrix report
         uses: actions/upload-artifact@v4
         with:
