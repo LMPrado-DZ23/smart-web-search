@@ -52,12 +52,15 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 130 testes passaram; 1 warning opcional de SOCKS.
 - `PYTHONUTF8=1 PYTHONPATH=src SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5` → 9/10 casos `ok`, disponibilidade 0,9; média 3.374,6 ms nos casos `ok`; precision@5 0,2667; recall@5/coverage 0,6667; NDCG@5 0,6034; 1 falha `SearchError`.
 - `python -m ruff check benchmarks tests` → todos os checks passam após inclusão do comparador.
+- `.github/workflows/benchmark.yml` → workflow público publicado para repetir lint, 133 testes, build e baseline sem credenciais; relatório sobe como artifact.
+- `git push origin master` → commit `93998c2` publicou o workflow de benchmark.
 
 ## Decisions
 
 - Acesso onion será opt-in por proxy Tor local; nunca será inferido automaticamente.
 - “Global” significa cobertura multilíngue e multi-engine, não garantia de acesso a conteúdo privado ou indisponível.
 - Resultados onion serão identificados separadamente e não serão misturados silenciosamente com a web aberta.
+- “Gratuito/keyless” não significa ilimitado: Parallel, DuckDuckGo Instant Answer, TinyFish, LangSearch e Keenable foram documentados com suas cotas e diferenças de autenticação.
 
 ## Next action
 

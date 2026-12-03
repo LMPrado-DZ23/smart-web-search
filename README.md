@@ -514,6 +514,23 @@ Para cada API paga, registre fora do Git: plano, região, data, preço por
 consulta, limite de requisições, política de retenção e versão do contrato.
 Nunca coloque chaves, tokens ou arquivos de cobrança no repositório.
 
+### Candidatos gratuitos ou keyless
+
+Também podemos usar estas fontes para ampliar a cobertura inicial, com as
+limitações documentadas:
+
+| Serviço | Situação verificada | Uso recomendado |
+|---|---|---|
+| [Parallel MCP](https://parallel.ai/mcp) | `web_search`, `web_fetch` e `web_decisions` podem começar sem chave; há limites menores e `web_research` requer login/chave | Conector MCP remoto opcional; não confundir acesso keyless com uso ilimitado |
+| [DuckDuckGo Instant Answer](https://api.duckduckgo.com/) | Sem chave, mas retorna respostas instantâneas/tópicos; não é uma API de busca web completa | Fallback factual complementar, não benchmark principal de SERP |
+| [TinyFish Search/Fetch](https://www.tinyfish.chat/pricing) | Busca e fetch com preço zero dentro das cotas publicadas; cadastro/chave e limites continuam existindo | Extração e busca auxiliares |
+| [LangSearch](https://langsearch.com/pricing) | Plano gratuito com chave, limite diário de tokens e limite inicial de requisições | Busca com texto de página e filtros |
+| [Keenable](https://keenable.ai/) | Chave gratuita com cota publicada; a cota e os preços podem mudar | Comparação de índice dedicado para agentes |
+| SearXNG auto-hospedado | Sem custo de licença e sem cota de um provedor central, mas os engines subjacentes têm limites e termos próprios | Privacidade, controle e federação local |
+
+Nenhuma dessas opções deve ser descrita como “acesso irrestrito”. O benchmark
+registra limites, falhas, autenticação necessária e custo real por execução.
+
 Run with verbose logging:
 
 ```bash
