@@ -60,6 +60,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `PYTHONPATH=src python benchmarks/benchmark_compare.py --dry-run` → configuração auditada sem chamadas de rede e sem exibir valores de credenciais.
 - Smoke externo autorizado parcial (Tavily, Exa e Perplexity; 2/10 consultas, K=3, uma repetição) → cada provedor teve 2/2 casos `ok`; Exa e Perplexity obtiveram NDCG/precision/recall/coverage 1,0 nessa amostra, Tavily NDCG 0,3155, precision 0,3333, recall/coverage 0,5; latência média 2.335 ms, 2.546 ms e 992,5 ms, respectivamente. A amostra não é elegível para declarar vencedor global; nenhum custo foi registrado.
 - Correção do comparador → `winner_claimable` exige dataset completo e pelo menos dois provedores completos; teste dedicado cobre `--limit` parcial.
+- Rodada externa completa autorizada → `benchmark-report-external-tavily-exa-perplexity-2026-12-03.json`, 10/10 consultas, K=5, uma repetição, 30/30 chamadas `ok`, dataset SHA-256 `bc37b7e5...03bd`, commit `ae649cd`. Perplexity e Exa empataram em NDCG@5/recall/coverage `1,0`; Perplexity teve precision `0,94` e latência média `3.060,4 ms`; Exa precision `0,72` e latência `1.896,3 ms`; Tavily precision `0,26`, recall/coverage `0,5`, NDCG@5 `0,3692` e latência `880,9 ms`. O relatório habilita vencedor apenas para esse subconjunto; custos ficaram `null`.
 
 ## Decisions
 

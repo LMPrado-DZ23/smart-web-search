@@ -486,10 +486,19 @@ same query set, K, timeout, region, freshness policy and rate-limit budget.
 The raw report is evidence; conclusions must include the commit, dataset hash,
 provider configuration, timestamp and any missing adapters.
 
+Latest authorized full-dataset subset report (10 queries, K=5, one repeat):
+[`benchmark-report-external-tavily-exa-perplexity-2026-12-03.json`](benchmark-report-external-tavily-exa-perplexity-2026-12-03.json).
+All 30 provider/query calls succeeded. Perplexity and Exa tied at NDCG@5 1.0,
+recall 1.0 and coverage 1.0; Perplexity led precision (0.94) while Exa led
+latency (1,896.3 ms versus 3,060.4 ms). Tavily was faster (880.9 ms) but had
+lower NDCG@5 (0.3692), precision (0.26) and recall/coverage (0.5). This is
+evidence for this three-provider subset only, not a claim against every
+competitor. Costs were not recorded in this run.
+
 The authorized external execution procedure is documented in
 [`docs/benchmark-runbook.md`](docs/benchmark-runbook.md). GitHub Actions runs
-only the credential-free Searchlight baseline; paid providers are never called
-automatically by CI.
+the credential-free Searchlight baseline on push; the external matrix is
+available only through a deliberate manual dispatch with repository secrets.
 
 ### APIs oficiais para contratar/integrar
 
