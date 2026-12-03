@@ -55,15 +55,17 @@ row records its repetition and each provider summary includes latency standard
 deviation.
 The JSON also contains a `leaderboard`, sorted by NDCG, precision, recall and
 latency. `winner_claimable` remains false until at least two configured
-providers achieve complete successful coverage on the full query dataset; a
-`--limit` smoke run can never declare a winner, and a Searchlight-only run can
-never declare itself superior.
+providers achieve complete successful coverage on the full query dataset and
+have explicit plan and per-query cost metadata; a `--limit` smoke run can
+never declare a winner, and a Searchlight-only run can never declare itself
+superior.
 
 ## Interpretation rules
 
 - A missing provider is not a score of zero.
 - A provider with partial failures cannot win the complete-coverage comparison.
-- Costs are `null` unless `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` is supplied.
+- Costs are `null` unless `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` is supplied;
+  a winner claim also requires `BENCHMARK_PLAN_<PROVIDER>` for every candidate.
 - Domain judgments are a reproducible sample, not a claim of exhaustive web
   relevance.
 - Results prove measured behavior for one run; they do not prove permanent

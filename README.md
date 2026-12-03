@@ -493,7 +493,8 @@ recall 1.0 and coverage 1.0; Perplexity led precision (0.94) while Exa led
 latency (1,896.3 ms versus 3,060.4 ms). Tavily was faster (880.9 ms) but had
 lower NDCG@5 (0.3692), precision (0.26) and recall/coverage (0.5). This is
 evidence for this three-provider subset only, not a claim against every
-competitor. Costs were not recorded in this run.
+competitor. Costs and plan labels were not recorded in this run, so the strict
+benchmark gate correctly does not treat this artifact as a claimable winner.
 
 The authorized external execution procedure is documented in
 [`docs/benchmark-runbook.md`](docs/benchmark-runbook.md). GitHub Actions runs

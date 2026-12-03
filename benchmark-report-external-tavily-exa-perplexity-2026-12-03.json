@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run": {
-    "timestamp_utc": "2026-12-03T21:15:13+00:00",
+    "timestamp_utc": "2026-12-03T18:15:13-03:00",
     "git_commit": "ae649cd38b9e0f372bc2ac5b007daf40b2e37bb5",
     "dataset_sha256": "bc37b7e5c854ef6eb59eccd5126bc033c67aa3122474db65cea18d2de70403bd",
     "python": "3.12.10",
@@ -19,7 +19,7 @@
     "k": 5,
     "repeats": 1,
     "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
-    "winner_rule": "no winner unless provider is configured and has complete successful coverage",
+    "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers with explicit plan and per-query cost",
     "credential_policy": "environment only; values are never serialized"
   },
   "providers": {
@@ -210,7 +210,9 @@
         "latency_stddev_ms": 140.2,
         "mean_extracted_count": 5.0,
         "mean_citation_count": 5.0,
-        "estimated_cost_usd": null
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": null
       }
     },
     "exa": {
@@ -400,7 +402,9 @@
         "latency_stddev_ms": 317.1,
         "mean_extracted_count": 5.0,
         "mean_citation_count": 5.0,
-        "estimated_cost_usd": null
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": null
       }
     },
     "perplexity": {
@@ -590,7 +594,9 @@
         "latency_stddev_ms": 735.6,
         "mean_extracted_count": 1.0,
         "mean_citation_count": 5.0,
-        "estimated_cost_usd": null
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": null
       }
     }
   },
@@ -617,8 +623,8 @@
       "latency_ms": 880.9
     }
   ],
-  "winner_claimable": true,
-  "winner_reason": "complete dataset and at least two complete providers",
+  "winner_claimable": false,
+  "winner_reason": "requires full dataset, at least two complete providers, explicit plans and per-query costs",
   "rows": [
     {
       "provider": "tavily",
@@ -1131,5 +1137,6 @@
       "repeat": 1
     }
   ],
-  "configured_success_count": 30
+  "configured_success_count": 30,
+  "winner_candidates": []
 }

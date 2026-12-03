@@ -81,6 +81,7 @@ async def run_comparison(
     for provider, bucket in providers.items():
         successful = [row for row in bucket["rows"] if row["status"] == "ok"]
         costs = [row["estimated_cost_usd"] for row in successful]
+        plan = os.getenv(f"BENCHMARK_PLAN_{provider.upper().replace('-', '_')}")
         bucket["summary"] = {
             "configured": bool(successful) or "not_configured" not in bucket["status_counts"],
             "availability": round(len(successful) / (len(selected) * max(1, repeats)), 4) if selected else 0.0,
@@ -93,19 +94,27 @@ async def run_comparison(
             "mean_extracted_count": round(sum(row["extracted_count"] for row in successful) / len(successful), 2) if successful else None,
             "mean_citation_count": round(sum(row["citation_count"] for row in successful) / len(successful), 2) if successful else None,
             "estimated_cost_usd": sum(costs) if costs and all(cost is not None for cost in costs) else None,
+            "cost_complete": bool(successful) and all(cost is not None for cost in costs),
+            "plan": plan,
         }
-    eligible = []
+    complete = []
+    winner_candidates = []
     for provider, bucket in providers.items():
         summary = bucket["summary"]
         if summary["configured"] and summary["availability"] == 1.0:
-            eligible.append({
+            candidate = {
                 "provider": provider,
                 "ndcg_at_k": summary["mean_ndcg_at_k"],
                 "precision_at_k": summary["mean_precision_at_k"],
                 "recall_at_k": summary["mean_recall_at_k"],
                 "latency_ms": summary["mean_latency_ms"],
-            })
-    eligible.sort(key=lambda item: (-item["ndcg_at_k"], -item["precision_at_k"], -item["recall_at_k"], item["latency_ms"]))
+            }
+            complete.append(candidate)
+            if summary["cost_complete"] and summary["plan"]:
+                winner_candidates.append(candidate)
+    sort_key = lambda item: (-item["ndcg_at_k"], -item["precision_at_k"], -item["recall_at_k"], item["latency_ms"])
+    complete.sort(key=sort_key)
+    winner_candidates.sort(key=sort_key)
     return {
         "schema_version": "1.0",
         "run": run_metadata or {},
@@ -114,16 +123,17 @@ async def run_comparison(
             "k": max_results,
             "repeats": max(1, repeats),
             "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
-            "winner_rule": "no winner unless provider is configured and has complete successful coverage",
+            "winner_rule": "no winner unless the full dataset has complete successful coverage for at least two providers with explicit plan and per-query cost",
             "credential_policy": "environment only; values are never serialized",
         },
         "providers": providers,
-        "leaderboard": eligible,
-        "winner_claimable": len(eligible) >= 2 and limit is None,
+        "leaderboard": complete,
+        "winner_candidates": winner_candidates,
+        "winner_claimable": len(winner_candidates) >= 2 and limit is None,
         "winner_reason": (
-            "complete dataset and at least two complete providers"
-            if len(eligible) >= 2 and limit is None
-            else "requires full dataset and at least two complete providers"
+            "complete dataset, at least two complete providers, explicit plans and per-query costs"
+            if len(winner_candidates) >= 2 and limit is None
+            else "requires full dataset, at least two complete providers, explicit plans and per-query costs"
         ),
         "rows": rows,
         "configured_success_count": len(configured_rows),

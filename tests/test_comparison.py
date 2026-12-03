@@ -103,4 +103,29 @@ async def test_leaderboard_does_not_claim_winner_for_partial_dataset(monkeypatch
     ]
     report = await run_comparison(queries, 2, limit=1)
     assert report["winner_claimable"] is False
-    assert report["winner_reason"] == "requires full dataset and at least two complete providers"
+    assert report["winner_reason"] == "requires full dataset, at least two complete providers, explicit plans and per-query costs"
+
+
+@pytest.mark.asyncio
+async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
+    from benchmarks import benchmark_compare
+
+    class FakeAdapter:
+        def __init__(self, name):
+            self.name = name
+
+        async def search(self, query, max_results):
+            return ProviderResponse(self.name, "ok", _results(), 10, 1, 2)
+
+    monkeypatch.setattr(benchmark_compare, "adapters", lambda: [FakeAdapter("one"), FakeAdapter("two")])
+    queries = [BenchmarkQuery("q", "en", "query", ("docs.python.org",))]
+    report = await run_comparison(queries, 2)
+    assert report["winner_claimable"] is False
+
+    monkeypatch.setenv("BENCHMARK_COST_ONE_USD_PER_QUERY", "0.01")
+    monkeypatch.setenv("BENCHMARK_COST_TWO_USD_PER_QUERY", "0.02")
+    monkeypatch.setenv("BENCHMARK_PLAN_ONE", "test-plan-one")
+    monkeypatch.setenv("BENCHMARK_PLAN_TWO", "test-plan-two")
+    report = await run_comparison(queries, 2)
+    assert report["winner_claimable"] is True
+    assert {item["provider"] for item in report["winner_candidates"]} == {"one", "two"}

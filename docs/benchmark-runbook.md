@@ -57,6 +57,7 @@ Isso mantém latência, erros e custo atribuíveis:
 $env:PYTHONPATH = "src"
 $env:SEARCHLIGHT_BENCHMARK_PROVIDERS = "brave"
 $env:BENCHMARK_COST_BRAVE_USD_PER_QUERY = "0.005"
+$env:BENCHMARK_PLAN_BRAVE = "authorized-plan-name"
 python benchmarks/benchmark_compare.py `
   --max-results 5 `
   --output reports/benchmark-brave.json
@@ -66,6 +67,11 @@ Repita trocando apenas o nome do provedor e a variável de custo. O valor de
 custo é opcional; se não for conhecido, o relatório mantém `null` em vez de
 inventar um preço.
 
+Para habilitar uma alegação de vencedor, custo por consulta e plano precisam
+ser informados para cada candidato (`BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY`
+e `BENCHMARK_PLAN_<PROVIDER>`). Sem esses dois campos, o provedor continua
+visível na leaderboard, mas fica fora de `winner_candidates`.
+
 Também existe um caminho público e manual pelo GitHub Actions: abra o workflow
 `Searchlight reproducible benchmark`, escolha `Run workflow`, marque
 `Run the authorized external-provider matrix` e informe `K`, repetições e
@@ -74,6 +80,12 @@ Secrets do repositório; o workflow nunca imprime seus valores. Deixe o filtro
 de provedores vazio para executar todos os adaptadores configurados, ou informe
 uma lista separada por vírgulas para uma rodada atribuível. A execução é manual
 e não é disparada por push, para evitar custo inesperado.
+
+Para que a execução manual possa formar `winner_candidates`, cadastre também
+as variáveis não secretas `BENCHMARK_COST_<PROVIDER>_USD_PER_QUERY` e
+`BENCHMARK_PLAN_<PROVIDER>` em Repository Variables. Sem elas, o workflow
+continua produzindo o relatório e a leaderboard, mas não habilita alegação de
+vencedor.
 
 Para uma matriz completa, remova o filtro, mas só depois de verificar que todos
 os endpoints e planos estão autorizados:
