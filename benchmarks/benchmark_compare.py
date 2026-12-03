@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import platform
+import random
 import statistics
 import subprocess
 import sys
@@ -32,6 +33,44 @@ except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
 def load_queries(path: Path) -> list[BenchmarkQuery]:
     data = json.loads(path.read_text(encoding="utf-8"))
     return [BenchmarkQuery(item["id"], item["language"], item["query"], tuple(item["relevant_domains"])) for item in data]
+
+
+def bootstrap_ci(values: list[float], iterations: int = 1000) -> list[float | None]:
+    if not values:
+        return [None, None]
+    if len(values) == 1:
+        value = round(values[0], 4)
+        return [value, value]
+    rng = random.Random(0)
+    samples = []
+    for _ in range(iterations):
+        sample = [values[rng.randrange(len(values))] for _ in values]
+        samples.append(sum(sample) / len(sample))
+    samples.sort()
+    return [round(samples[int(iterations * 0.025)], 4), round(samples[int(iterations * 0.975) - 1], 4)]
+
+
+def pairwise_comparisons(rows: list[dict]) -> list[dict]:
+    successful = [row for row in rows if row["status"] == "ok"]
+    providers = sorted({row["provider"] for row in successful})
+    comparisons = []
+    for index, provider_a in enumerate(providers):
+        left = {(row["query_id"], row.get("repeat", 1)): row for row in successful if row["provider"] == provider_a}
+        for provider_b in providers[index + 1:]:
+            right = {(row["query_id"], row.get("repeat", 1)): row for row in successful if row["provider"] == provider_b}
+            common = sorted(set(left) & set(right))
+            metrics = {}
+            for metric in ("precision_at_k", "recall_at_k", "ndcg_at_k", "latency_ms"):
+                deltas = [left[key][metric] - right[key][metric] for key in common]
+                metrics[metric] = {
+                    "mean_delta_a_minus_b": round(sum(deltas) / len(deltas), 4) if deltas else None,
+                    "bootstrap_ci95": bootstrap_ci(deltas),
+                    "a_wins": sum(delta > 0 for delta in deltas),
+                    "ties": sum(delta == 0 for delta in deltas),
+                    "b_wins": sum(delta < 0 for delta in deltas),
+                }
+            comparisons.append({"provider_a": provider_a, "provider_b": provider_b, "common_rows": len(common), "metrics": metrics})
+    return comparisons
 
 
 def build_run_metadata(query_path: Path, max_results: int, limit: int | None, repeats: int = 1) -> dict:
@@ -145,6 +184,7 @@ async def run_comparison(
         },
         "providers": providers,
         "leaderboard": complete,
+        "pairwise_comparisons": pairwise_comparisons(rows),
         "winner_candidates": winner_candidates,
         "winner_claimable": len(winner_candidates) >= 2 and limit is None,
         "winner_reason": (

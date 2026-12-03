@@ -60,6 +60,11 @@ have explicit plan and per-query cost metadata; a `--limit` smoke run can
 never declare a winner, and a Searchlight-only run can never declare itself
 superior.
 
+It also emits `pairwise_comparisons` keyed by the same query/repeat pairs.
+Each metric includes the mean delta, deterministic bootstrap 95% interval and
+win/tie/loss counts, so a conclusion can inspect paired evidence rather than
+only comparing independent provider averages.
+
 Firecrawl uses the official v2 search contract and normalizes its grouped
 `data.web` response, including Markdown extraction. Kagi uses the official v1
 search contract with Bearer authentication and the `workflow: search` payload.

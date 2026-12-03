@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.benchmark_compare import build_run_metadata, run_comparison
+from benchmarks.benchmark_compare import build_run_metadata, pairwise_comparisons, run_comparison
 from benchmarks.comparison import (
     BenchmarkQuery,
     BraveAdapter,
@@ -142,6 +142,19 @@ def test_http_failure_states_are_explicit():
     assert response_status(httpx.HTTPStatusError("unauthorized", request=request, response=httpx.Response(401, request=request))) == "blocked_by_auth"
     assert response_status(httpx.HTTPStatusError("limited", request=request, response=httpx.Response(429, request=request))) == "rate_limited"
     assert response_status(httpx.HTTPStatusError("upstream", request=request, response=httpx.Response(503, request=request))) == "transient_error"
+
+
+def test_pairwise_comparisons_use_common_query_repetitions():
+    rows = [
+        {"provider": "a", "query_id": "q1", "repeat": 1, "status": "ok", "precision_at_k": 1.0, "recall_at_k": 1.0, "ndcg_at_k": 1.0, "latency_ms": 20},
+        {"provider": "b", "query_id": "q1", "repeat": 1, "status": "ok", "precision_at_k": 0.5, "recall_at_k": 0.5, "ndcg_at_k": 0.5, "latency_ms": 40},
+        {"provider": "a", "query_id": "q2", "repeat": 1, "status": "ok", "precision_at_k": 0.0, "recall_at_k": 0.0, "ndcg_at_k": 0.0, "latency_ms": 30},
+        {"provider": "b", "query_id": "q2", "repeat": 1, "status": "error", "precision_at_k": 0.0, "recall_at_k": 0.0, "ndcg_at_k": 0.0, "latency_ms": 0},
+    ]
+    report = pairwise_comparisons(rows)
+    assert report[0]["common_rows"] == 1
+    assert report[0]["metrics"]["ndcg_at_k"]["mean_delta_a_minus_b"] == 0.5
+    assert report[0]["metrics"]["ndcg_at_k"]["bootstrap_ci95"] == [0.5, 0.5]
 
 
 @pytest.mark.asyncio
