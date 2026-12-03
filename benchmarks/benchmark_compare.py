@@ -56,6 +56,23 @@ def build_run_metadata(query_path: Path, max_results: int, limit: int | None, re
     }
 
 
+def dry_run_metadata(adapter) -> dict:
+    """Expose readiness flags without exposing credential or policy values."""
+    provider_key = adapter.name.upper().replace("-", "_")
+    cost_variable = f"BENCHMARK_COST_{provider_key}_USD_PER_QUERY"
+    plan_variable = f"BENCHMARK_PLAN_{provider_key}"
+    return {
+        "provider": adapter.name,
+        "configured": getattr(adapter, "configured", lambda: True)(),
+        "credential_variable": getattr(adapter, "env_key", None) or None,
+        "endpoint_variable": getattr(adapter, "endpoint_env", None) or None,
+        "cost_variable": cost_variable,
+        "cost_configured": bool(os.getenv(cost_variable)),
+        "plan_variable": plan_variable,
+        "plan_configured": bool(os.getenv(plan_variable)),
+    }
+
+
 async def run_comparison(
     queries: list[BenchmarkQuery],
     max_results: int,
@@ -150,14 +167,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.dry_run:
-        print(json.dumps([
-            {
-                "provider": adapter.name,
-                "configured": getattr(adapter, "configured", lambda: True)(),
-                "endpoint_variable": getattr(adapter, "endpoint_env", None) or None,
-            }
-            for adapter in adapters()
-        ], ensure_ascii=False, indent=2))
+        print(json.dumps([dry_run_metadata(adapter) for adapter in adapters()], ensure_ascii=False, indent=2))
         return
     max_results = max(1, args.max_results)
     repeats = max(1, args.repeats)

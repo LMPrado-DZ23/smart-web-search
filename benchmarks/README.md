@@ -76,3 +76,7 @@ credential-free Searchlight baseline on every push to `master` and on manual
 dispatch. It uploads the JSON report as an artifact. Provider APIs are not
 called by CI unless a separate authorized workflow is intentionally added with
 secrets and an explicit cost/region policy.
+
+Use `python benchmarks/benchmark_compare.py --dry-run` to audit readiness. It
+reports only provider names, variable names and boolean flags for credentials,
+endpoints, costs and plans; it never prints the values.

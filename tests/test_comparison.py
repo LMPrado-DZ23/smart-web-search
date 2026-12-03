@@ -66,6 +66,21 @@ def test_run_metadata_is_reproducible_without_credentials(tmp_path, monkeypatch)
     assert "API_KEY" not in json.dumps(metadata)
 
 
+def test_dry_run_metadata_names_cost_and_plan_without_values(monkeypatch):
+    from benchmarks import benchmark_compare
+
+    monkeypatch.setenv("BENCHMARK_COST_TAVILY_USD_PER_QUERY", "0.01")
+    monkeypatch.setenv("BENCHMARK_PLAN_TAVILY", "authorized-plan")
+    adapter = next(item for item in benchmark_compare.adapters() if item.name == "tavily")
+    metadata = benchmark_compare.dry_run_metadata(adapter)
+    encoded = json.dumps(metadata)
+    assert "authorized-plan" not in encoded
+    assert "BENCHMARK_COST_TAVILY_USD_PER_QUERY" in encoded
+    assert "BENCHMARK_PLAN_TAVILY" in encoded
+    assert metadata["cost_configured"] is True
+    assert metadata["plan_configured"] is True
+
+
 @pytest.mark.asyncio
 async def test_leaderboard_does_not_claim_winner_with_one_provider(monkeypatch):
     from benchmarks import benchmark_compare
