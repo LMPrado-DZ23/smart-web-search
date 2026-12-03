@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import multiprocessing
 import re
 import time
 from dataclasses import dataclass, field
@@ -109,6 +110,42 @@ def _get_cache() -> SearchCache:
             max_size_mb=cfg.cache_max_size_mb,
         )
     return _cache
+
+
+def _extract_content_worker(connection, html: str, url: str) -> None:
+    """Execute extraction in an isolated child process."""
+    try:
+        connection.send((True, extract_content(html, url=url)))
+    except Exception as exc:
+        connection.send((False, repr(exc)))
+    finally:
+        connection.close()
+
+
+async def _extract_content_with_timeout(html: str, url: str, timeout: float):
+    """Run CPU-heavy extraction in a killable process with a hard timeout."""
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=_extract_content_worker, args=(sender, html, url))
+    process.start()
+    sender.close()
+    deadline = time.monotonic() + max(1.0, timeout)
+    try:
+        while time.monotonic() < deadline:
+            if receiver.poll():
+                ok, value = receiver.recv()
+                if ok:
+                    return value
+                raise RuntimeError(f"content extraction failed: {value}")
+            if not process.is_alive():
+                raise RuntimeError("content extraction worker exited without a result")
+            await asyncio.sleep(0.05)
+        raise asyncio.TimeoutError
+    finally:
+        receiver.close()
+        if process.is_alive():
+            process.terminate()
+        process.join(timeout=2)
 
 
 # ─── Source Classification (R5) ─────────────────────────────────────────────
@@ -468,7 +505,10 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
     if not page.is_success:
         return f"## Error\n\nHTTP {page.status_code} for {url}"
 
-    extracted = extract_content(page.html, url=url)
+    try:
+        extracted = await _extract_content_with_timeout(page.html, url, _get_config().timeout_seconds)
+    except asyncio.TimeoutError:
+        return f"## Error\n\nContent extraction timed out for {url}. Try mode=preview or a smaller source."
 
     if not extracted.success or not extracted.text:
         if extracted.quality_report and extracted.quality_report.is_js_rendered:
@@ -607,7 +647,7 @@ async def web_search_and_read(
                 )
                 if not page.is_success:
                     return url, f"*Failed: HTTP {page.status_code}*", "none", 0.0, ""
-                extracted = extract_content(page.html, url=url)
+                extracted = await _extract_content_with_timeout(page.html, url, cfg.timeout_seconds)
                 if not extracted.success:
                     return url, "*Could not extract content*", extracted.method, 0.0, ""
                 content, _ = truncate_markdown(extracted.text, max_length)
