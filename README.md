@@ -493,6 +493,7 @@ portais oficiais e planos autorizados:
 
 | Objetivo | API oficial | Variável usada pelo benchmark |
 |---|---|---|
+| Busca e fetch para agentes, com modo MCP remoto | [Parallel MCP/API](https://parallel.ai/mcp) | `PARALLEL_API_KEY` |
 | Índice web independente, notícias, imagens e vídeos | [Brave Search API](https://api-dashboard.search.brave.com/documentation) | `BRAVE_SEARCH_API_KEY` |
 | Busca para agentes, filtros e conteúdo bruto | [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) | `TAVILY_API_KEY` |
 | Busca semântica e conteúdo relevante | [Exa Search/Contents](https://exa.ai/docs/reference/search) | `EXA_API_KEY` |
@@ -501,6 +502,10 @@ portais oficiais e planos autorizados:
 | Busca premium e privacidade | [Kagi API](https://help.kagi.com/kagi/api/api.html) | `KAGI_API_KEY` |
 | Respostas de pesquisa com citações | [Perplexity API](https://docs.perplexity.ai/api-reference/chat-completions) | `PERPLEXITY_API_KEY` |
 | SERP estruturada | [Serper API](https://serper.dev/) | `SERPER_API_KEY` |
+| Busca com texto completo dentro de cota gratuita | [LangSearch](https://langsearch.com/pricing) | `LANGSEARCH_API_KEY` + endpoint |
+| Busca/fetch para agentes dentro da cota gratuita | [TinyFish](https://www.tinyfish.chat/pricing) | `TINYFISH_API_KEY` + endpoint |
+| Índice web para agentes com cota inicial | [Keenable](https://keenable.ai/) | `KEENABLE_API_KEY` + endpoint |
+| Respostas instantâneas factuais | [DuckDuckGo Instant Answer](https://api.duckduckgo.com/) | sem chave |
 
 `Open-WebSearch`, `Agent Search MCP` e `Jiro Search API` não identificam um
 único contrato oficial inequívoco apenas pelo nome. Não se deve comprar ou

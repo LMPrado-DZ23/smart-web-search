@@ -22,11 +22,17 @@ $env:SEARCHLIGHT_BENCHMARK_PROVIDERS = "searchlight"
 python benchmarks/benchmark_compare.py --output benchmark-report-searchlight.json
 ```
 
-The matrix recognizes Searchlight, Brave, Tavily, Exa, Firecrawl, SearXNG,
-Open-WebSearch, Agent Search, Kagi, Perplexity, Serper and Jiro. API-backed
+The matrix recognizes Searchlight, Parallel, Brave, Tavily, Exa, Firecrawl,
+SearXNG, Open-WebSearch, Agent Search, Kagi, Perplexity, Serper, Jiro,
+LangSearch, TinyFish, Keenable and DuckDuckGo Instant Answer. API-backed
 providers require credentials or endpoints supplied through environment
 variables documented in the root README. Unconfigured providers are reported as
 `not_configured` and excluded from rankings.
+
+DuckDuckGo Instant Answer is intentionally labeled as a complementary factual
+source, not a full SERP provider. Parallel's keyless MCP endpoint is not called
+by the credential-free CI job; its API adapter is opt-in when an authorized API
+key is provided.
 
 The report includes precision@K, recall@K, NDCG@K, coverage, availability,
 latency, extracted-content count, citation count and optional cost estimates.

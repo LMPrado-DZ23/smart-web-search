@@ -4,6 +4,7 @@ from pathlib import Path
 from benchmarks.comparison import (
     BenchmarkQuery,
     ProviderResponse,
+    adapters,
     ndcg_at_k,
     precision_at_k,
     recall_at_k,
@@ -42,3 +43,10 @@ def test_public_query_dataset_is_versioned_and_nonempty():
     assert len(data) >= 10
     assert {item["language"] for item in data} >= {"en", "pt", "es", "fr", "zh", "ja", "ar"}
     assert all(item["relevant_domains"] for item in data)
+
+
+def test_provider_matrix_includes_verified_free_and_paid_candidates(monkeypatch):
+    monkeypatch.delenv("SEARCHLIGHT_BENCHMARK_PROVIDERS", raising=False)
+    names = {adapter.name for adapter in adapters()}
+    assert {"searchlight", "parallel", "langsearch", "tinyfish", "keenable"} <= names
+    assert "duckduckgo-instant-answer" in names

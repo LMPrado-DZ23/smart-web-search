@@ -52,8 +52,9 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q` → 130 testes passaram; 1 warning opcional de SOCKS.
 - `PYTHONUTF8=1 PYTHONPATH=src SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5` → 9/10 casos `ok`, disponibilidade 0,9; média 3.374,6 ms nos casos `ok`; precision@5 0,2667; recall@5/coverage 0,6667; NDCG@5 0,6034; 1 falha `SearchError`.
 - `python -m ruff check benchmarks tests` → todos os checks passam após inclusão do comparador.
-- `.github/workflows/benchmark.yml` → workflow público publicado para repetir lint, 133 testes, build e baseline sem credenciais; relatório sobe como artifact.
+- `.github/workflows/benchmark.yml` → workflow público publicado para repetir lint, suíte, build e baseline sem credenciais; relatório sobe como artifact.
 - `git push origin master` → commit `93998c2` publicou o workflow de benchmark.
+- Provider matrix → adicionados Parallel, LangSearch, TinyFish, Keenable e DuckDuckGo Instant Answer; o último é classificado como fonte factual complementar, não como SERP.
 
 ## Decisions
 

@@ -235,6 +235,56 @@ class SerperAdapter(HttpAdapter):
             return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
+class ParallelAdapter(HttpAdapter):
+    name, env_key = "parallel", "PARALLEL_API_KEY"
+    endpoint_env = "PARALLEL_SEARCH_ENDPOINT"
+    default_endpoint = "https://api.parallel.ai/v1/search"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.configured():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    os.getenv(self.endpoint_env, self.default_endpoint),
+                    headers={"x-api-key": os.environ[self.env_key]},
+                    json={"objective": query, "max_results": max_results},
+                )
+                response.raise_for_status()
+                payload = response.json()
+            data = payload.get("results", [])
+            results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("excerpt", item.get("description", "")), self.name, index + 1) for index, item in enumerate(data) if item.get("url")]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
+class DuckDuckGoInstantAdapter(ProviderAdapter):
+    """Complementary factual endpoint; not a full web-SERP provider."""
+
+    name = "duckduckgo-instant-answer"
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                response = await client.get("https://api.duckduckgo.com/", params={"q": query, "format": "json", "no_html": 1, "no_redirect": 1})
+                response.raise_for_status()
+                payload = response.json()
+            results = []
+            if payload.get("AbstractURL"):
+                results.append(SearchResult(payload.get("Heading", query), payload["AbstractURL"], payload.get("AbstractText", ""), self.name, 1))
+            for item in payload.get("RelatedTopics", []):
+                if len(results) >= max_results:
+                    break
+                if item.get("FirstURL"):
+                    results.append(SearchResult(item.get("Text", ""), item["FirstURL"], item.get("Text", ""), self.name, len(results) + 1))
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, "error", [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
 class GenericEndpointAdapter(HttpAdapter):
     """Experimental adapter for MCP/API wrappers with a documented JSON endpoint.
 
@@ -307,10 +357,26 @@ class JiroAdapter(GenericEndpointAdapter):
     endpoint_env = "JIRO_SEARCH_ENDPOINT"
 
 
+class LangSearchAdapter(GenericEndpointAdapter):
+    name, env_key = "langsearch", "LANGSEARCH_API_KEY"
+    endpoint_env = "LANGSEARCH_SEARCH_ENDPOINT"
+
+
+class TinyFishAdapter(GenericEndpointAdapter):
+    name, env_key = "tinyfish", "TINYFISH_API_KEY"
+    endpoint_env = "TINYFISH_SEARCH_ENDPOINT"
+
+
+class KeenableAdapter(GenericEndpointAdapter):
+    name, env_key = "keenable", "KEENABLE_API_KEY"
+    endpoint_env = "KEENABLE_SEARCH_ENDPOINT"
+
+
 def adapters() -> list[ProviderAdapter]:
     """Return the providers in the public comparison matrix."""
     available = [
         SearchlightAdapter(),
+        ParallelAdapter(),
         BraveAdapter(),
         TavilyAdapter(),
         ExaAdapter(),
@@ -322,6 +388,10 @@ def adapters() -> list[ProviderAdapter]:
         PerplexityAdapter(),
         SerperAdapter(),
         JiroAdapter(),
+        LangSearchAdapter(),
+        TinyFishAdapter(),
+        KeenableAdapter(),
+        DuckDuckGoInstantAdapter(),
     ]
     selected = {item.strip() for item in os.getenv("SEARCHLIGHT_BENCHMARK_PROVIDERS", "").split(",") if item.strip()}
     return [adapter for adapter in available if not selected or adapter.name in selected]
