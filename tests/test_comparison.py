@@ -57,7 +57,8 @@ def test_run_metadata_is_reproducible_without_credentials(tmp_path, monkeypatch)
     dataset = tmp_path / "queries.json"
     dataset.write_text("[]", encoding="utf-8")
     monkeypatch.setenv("GITHUB_SHA", "test-commit")
-    metadata = build_run_metadata(dataset, 5, None)
+    metadata = build_run_metadata(dataset, 5, None, 2)
     assert metadata["git_commit"] == "test-commit"
     assert len(metadata["dataset_sha256"]) == 64
+    assert metadata["repeats"] == 2
     assert "API_KEY" not in json.dumps(metadata)

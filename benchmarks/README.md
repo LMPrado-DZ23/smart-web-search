@@ -41,8 +41,10 @@ compare reports unless the query file, K, region, freshness, timeout, rate
 limits, provider plan and timestamp are recorded alongside the report.
 Every report now includes a `run` manifest with the UTC timestamp, Git commit,
 SHA-256 of `queries.json`, Python/platform, provider filter, region, freshness
-policy and rate-limit policy. This makes provenance checkable without exposing
-credentials.
+policy, rate-limit policy and repetition count. This makes provenance checkable
+without exposing credentials. Use `--repeats N` to measure variability; every
+row records its repetition and each provider summary includes latency standard
+deviation.
 
 ## Interpretation rules
 

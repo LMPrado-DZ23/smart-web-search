@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import platform
+import statistics
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -33,7 +34,7 @@ def load_queries(path: Path) -> list[BenchmarkQuery]:
     return [BenchmarkQuery(item["id"], item["language"], item["query"], tuple(item["relevant_domains"])) for item in data]
 
 
-def build_run_metadata(query_path: Path, max_results: int, limit: int | None) -> dict:
+def build_run_metadata(query_path: Path, max_results: int, limit: int | None, repeats: int = 1) -> dict:
     """Build provenance without reading or serializing any credential value."""
     commit = os.getenv("GITHUB_SHA")
     if not commit:
@@ -47,6 +48,7 @@ def build_run_metadata(query_path: Path, max_results: int, limit: int | None) ->
         "platform": platform.platform(),
         "max_results": max_results,
         "limit": limit,
+        "repeats": repeats,
         "provider_filter": os.getenv("SEARCHLIGHT_BENCHMARK_PROVIDERS") or "all",
         "region": os.getenv("BENCHMARK_REGION", "unspecified"),
         "freshness_policy": os.getenv("BENCHMARK_FRESHNESS_POLICY", "provider-default"),
@@ -59,13 +61,17 @@ async def run_comparison(
     max_results: int,
     limit: int | None = None,
     run_metadata: dict | None = None,
+    repeats: int = 1,
 ) -> dict:
     selected = queries[:limit] if limit else queries
     rows = []
     for adapter in adapters():
         for case in selected:
-            response = await adapter.search(case.query, max_results)
-            rows.append(score_response(response, case, max_results))
+            for repeat in range(1, max(1, repeats) + 1):
+                response = await adapter.search(case.query, max_results)
+                row = score_response(response, case, max_results)
+                row["repeat"] = repeat
+                rows.append(row)
     configured_rows = [row for row in rows if row["status"] == "ok"]
     providers: dict[str, dict] = {}
     for row in rows:
@@ -77,12 +83,13 @@ async def run_comparison(
         costs = [row["estimated_cost_usd"] for row in successful]
         bucket["summary"] = {
             "configured": bool(successful) or "not_configured" not in bucket["status_counts"],
-            "availability": round(len(successful) / len(selected), 4) if selected else 0.0,
+            "availability": round(len(successful) / (len(selected) * max(1, repeats)), 4) if selected else 0.0,
             "mean_precision_at_k": round(sum(row["precision_at_k"] for row in successful) / len(successful), 4) if successful else None,
             "mean_recall_at_k": round(sum(row["recall_at_k"] for row in successful) / len(successful), 4) if successful else None,
             "mean_ndcg_at_k": round(sum(row["ndcg_at_k"] for row in successful) / len(successful), 4) if successful else None,
             "mean_coverage": round(sum(row["coverage"] for row in successful) / len(successful), 4) if successful else None,
             "mean_latency_ms": round(sum(row["latency_ms"] for row in successful) / len(successful), 1) if successful else None,
+            "latency_stddev_ms": round(statistics.pstdev(row["latency_ms"] for row in successful), 1) if len(successful) > 1 else 0.0 if successful else None,
             "mean_extracted_count": round(sum(row["extracted_count"] for row in successful) / len(successful), 2) if successful else None,
             "mean_citation_count": round(sum(row["citation_count"] for row in successful) / len(successful), 2) if successful else None,
             "estimated_cost_usd": sum(costs) if costs and all(cost is not None for cost in costs) else None,
@@ -93,6 +100,7 @@ async def run_comparison(
         "methodology": {
             "query_count": len(selected),
             "k": max_results,
+            "repeats": max(1, repeats),
             "relevance_unit": "relevant domain judged by dataset curator; not exhaustive web relevance",
             "winner_rule": "no winner unless provider is configured and has complete successful coverage",
             "credential_policy": "environment only; values are never serialized",
@@ -108,15 +116,18 @@ def main() -> None:
     parser.add_argument("--queries", type=Path, default=Path(__file__).with_name("queries.json"))
     parser.add_argument("--limit", type=int)
     parser.add_argument("--max-results", type=int, default=5)
+    parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     max_results = max(1, args.max_results)
+    repeats = max(1, args.repeats)
     report = asyncio.run(
         run_comparison(
             load_queries(args.queries),
             max_results,
             args.limit,
-            build_run_metadata(args.queries, max_results, args.limit),
+            build_run_metadata(args.queries, max_results, args.limit, repeats),
+            repeats,
         )
     )
     encoded = json.dumps(report, ensure_ascii=False, indent=2)
