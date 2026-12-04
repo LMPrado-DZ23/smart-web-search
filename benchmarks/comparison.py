@@ -7,6 +7,7 @@ serializes credentials.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import time
@@ -461,15 +462,25 @@ class FirecrawlAdapter(HttpAdapter):
         started = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=60) as client:
-                response = await client.post(
-                    self.endpoint(self.default_endpoint),
-                    headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json"},
-                    json={
-                        "query": query,
-                        "limit": max_results,
-                        "scrapeOptions": {"formats": [{"type": "markdown"}]},
-                    },
-                )
+                request = {
+                    "query": query,
+                    "limit": max_results,
+                    "scrapeOptions": {"formats": [{"type": "markdown"}]},
+                }
+                for attempt in range(3):
+                    response = await client.post(
+                        self.endpoint(self.default_endpoint),
+                        headers={"Authorization": f"Bearer {os.environ[self.env_key]}", "Content-Type": "application/json"},
+                        json=request,
+                    )
+                    if getattr(response, "status_code", 200) != 429 or attempt == 2:
+                        break
+                    retry_after = getattr(response, "headers", {}).get("retry-after")
+                    try:
+                        delay = min(10.0, max(0.0, float(retry_after))) if retry_after else 2.0**attempt
+                    except (TypeError, ValueError):
+                        delay = 2.0**attempt
+                    await asyncio.sleep(delay)
                 response.raise_for_status()
                 payload = response.json()
             data = payload.get("data", []) if isinstance(payload, dict) else []

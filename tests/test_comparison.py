@@ -221,6 +221,50 @@ async def test_brave_uses_official_llm_context_when_web_is_empty(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_firecrawl_retries_rate_limit_with_retry_after(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.headers = {"retry-after": "0"} if status_code == 429 else {}
+            self.payload = payload
+
+        def raise_for_status(self):
+            if self.status_code == 429:
+                request = httpx.Request("POST", "https://api.firecrawl.dev/v2/search")
+                raise httpx.HTTPStatusError("limited", request=request, response=httpx.Response(429, request=request))
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return FakeResponse(429, {})
+            return FakeResponse(200, {"data": [{"title": "F", "url": "https://firecrawl.dev", "markdown": "content"}]})
+
+    import httpx
+
+    fake = FakeClient()
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-firecrawl")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: fake)
+    firecrawl = await FirecrawlAdapter().search("query", 1)
+    assert firecrawl.status == "ok"
+    assert fake.calls == 2
+
+
+@pytest.mark.asyncio
 async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):
     from benchmarks import comparison
 
