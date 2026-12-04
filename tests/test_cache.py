@@ -5,7 +5,7 @@ import tempfile
 
 import pytest
 
-from searchlight.cache.sqlite import SearchCache
+from searchlight.cache.sqlite import SearchCache, normalize_cache_url
 
 
 @pytest.fixture
@@ -108,3 +108,41 @@ class TestSearchCacheStructured:
         await cache.set("test:json", data)
         result = await cache.get("test:json")
         assert result == data
+
+
+class TestCacheUrlNormalization:
+    def test_normalizes_scheme_host_fragment_and_default_port(self):
+        assert (
+            normalize_cache_url("HTTPS://Example.COM:443/A/b?x=1#frag")
+            == "https://example.com/A/b?x=1"
+        )
+
+    def test_keeps_non_default_port_and_query(self):
+        assert (
+            normalize_cache_url("http://example.com:8080/x?q=1")
+            == "http://example.com:8080/x?q=1"
+        )
+
+    def test_strips_userinfo(self):
+        assert normalize_cache_url("https://user:pass@example.com/a") == "https://example.com/a"
+
+    def test_passes_through_non_url(self):
+        assert normalize_cache_url("not a url") == "not a url"
+
+    def test_equivalent_urls_share_key(self):
+        first = SearchCache._make_key(
+            "read", url=normalize_cache_url("https://Example.com/a#x"), max_length=1, mode="full"
+        )
+        second = SearchCache._make_key(
+            "read",
+            url=normalize_cache_url("https://example.com:443/a"),
+            max_length=1,
+            mode="full",
+        )
+        assert first == second
+
+    def test_read_cache_keys_separate_modes(self):
+        url = normalize_cache_url("https://example.com/article")
+        preview = SearchCache._make_key("read", url=url, max_length=10000, mode="preview")
+        full = SearchCache._make_key("read", url=url, max_length=10000, mode="full")
+        assert preview != full

@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP
 
-from searchlight.cache.sqlite import SearchCache
+from searchlight.cache.sqlite import SearchCache, normalize_cache_url
 from searchlight.config import SearchlightConfig, load_config
 from searchlight.processing.filter import deduplicate, filter_results
 from searchlight.processing.ranking import rerank_results
@@ -485,7 +485,9 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
 
     # Check cache
     cache = _get_cache()
-    cache_key = SearchCache._make_key("read", url=url, max_length=max_length)
+    cache_key = SearchCache._make_key(
+        "read", url=normalize_cache_url(url), max_length=max_length, mode=mode
+    )
     cached = await cache.get(cache_key, "read")
     if cached:
         _stats.record("cache", 0, cache_hit=True)

@@ -13,10 +13,36 @@ import logging
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import aiosqlite
 
 logger = logging.getLogger("searchlight.cache")
+
+
+def normalize_cache_url(url: str) -> str:
+    """Normalize a URL for cache keys.
+
+    Lowercases scheme/host, removes the fragment, drops default ports and
+    discards userinfo so equivalent public URLs share one entry and credentials
+    never influence (or leak through) a key. Path case, query and non-default
+    ports are preserved.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+    if not parts.scheme or not parts.netloc:
+        return url
+    host = (parts.hostname or "").lower()
+    if not host:
+        return url
+    scheme = parts.scheme.lower()
+    port = parts.port
+    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+        port = None
+    netloc = host if port is None else f"{host}:{port}"
+    return urlunsplit((scheme, netloc, parts.path or "/", parts.query, ""))
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS cache (
