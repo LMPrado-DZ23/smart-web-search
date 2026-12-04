@@ -10,6 +10,12 @@ def test_canonical_url_removes_fragment_and_trailing_slash():
     assert canonical_url("HTTPS://Example.com/docs/#intro") == "https://example.com/docs"
 
 
+def test_canonical_url_drops_only_default_ports():
+    assert canonical_url("http://Example.com:80/docs") == "http://example.com/docs"
+    assert canonical_url("https://Example.com:443/docs") == "https://example.com/docs"
+    assert canonical_url("https://Example.com:8443/docs") == "https://example.com:8443/docs"
+
+
 def test_rrf_fuse_rewards_cross_engine_consensus():
     first = [result("https://example.com/a", 1), result("https://example.com/b", 2)]
     second = [result("https://example.com/b", 1), result("https://example.com/a", 2)]

@@ -37,3 +37,5 @@ Thumbs.db
 
 # Local workflow artifacts
 work/
+work-build*/
+work-wheel-smoke*/

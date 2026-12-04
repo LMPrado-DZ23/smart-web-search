@@ -7,11 +7,20 @@ from dataclasses import dataclass
 
 
 class SearchError(Exception):
-    """Raised when all search backends fail."""
+    """Raised when search fails with a sanitized, typed failure kind."""
 
-    def __init__(self, message: str, tried_backends: list[str] | None = None):
+    def __init__(
+        self,
+        message: str,
+        tried_backends: list[str] | None = None,
+        *,
+        kind: str = "upstream",
+        retryable: bool = True,
+    ):
         super().__init__(message)
         self.tried_backends = tried_backends or []
+        self.kind = kind
+        self.retryable = retryable
 
 
 @dataclass

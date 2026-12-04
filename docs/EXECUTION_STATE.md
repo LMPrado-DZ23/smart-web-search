@@ -87,7 +87,7 @@ Status permitidos: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `NOT_CONFIGURED
 | F2-B | Rubrica, split e denominador fixo | V6.0 / F2 | dsh | F2-A | **PASS** | `docs/benchmark-rubric.md`; P@K com denominador K fixo; kappa ≥ 0,70 para validar relevância | `docs/benchmark-rubric.md` | `edc37e5` | anotação dupla pendente (gate de ranking bloqueado) |
 | F3-A | Pipeline comum e dedup canônico | V6.0 / F3 | dsh | F2 | **PASS** | `processing/pipeline.py` usado por `web_search`, `web_search_structured` e `web_search_and_read`; dedup canônico com testes | `src/searchlight/processing/pipeline.py` | `9cebc41` | encerrado |
 | F3-B | Ablação no dataset V6 | V6.0 / F3 | dsh | F3-A | **PASS** | 4 variantes × 16 queries holdout `doc_lookup`, mesmo pool de candidatos | `benchmark-ablation-v6.json` | `679e559` | correção do ranking e re-medição no tuning (F3b) |
-| F3-C | Correção do ranking + chunks + resposta extrativa | V6.0 / F3 | dsh | F3-B | NOT_STARTED | S10/S11 abertos; sem chunks/extrativo | — | — | diagnosticar no split `tuning`, corrigir e só então confirmar no holdout |
+| F3-C | Correção do ranking + chunks + resposta extrativa | V6.0 / F3 | codex | F3-B | IN_PROGRESS | `pytest tests/test_answer.py tests/test_evidence.py` → 13 passed; suíte → 211 passed; `ruff` → All checks passed; ablação tuning ainda mostra perda no filtro | `src/searchlight/processing/evidence.py`, `src/searchlight/server.py`, `tests/test_answer.py`, `tests/test_evidence.py` | working tree | reduzir a perda do filtro no tuning e repetir holdout; só então avaliar a meta P@5 |
 
 ## 5. Baseline F0 congelado
 
@@ -156,11 +156,11 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
 | F1 | Segurança (TLS, SSRF, cache, segredos) | **PASS** | S1–S3 e S6–S9 corrigidos e testados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`, `66d94bb`, `0714efb`); 175 passed; `verify=False` só no caminho opt-in; secret scan sem segredo real; corpus em `docs/adversarial-corpus.md` |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | **PASS** | dataset de 150 queries com lock verificado (sha256 `932d6374…`), split 90/60, rubrica 0–3 congelada; harness carrega o dataset travado e falha fechado em drift; relatório cru com 150/150 `ok`; relevância permanece provisória (kappa pendente) e bloqueia o gate de ranking |
-| F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | **IN_PROGRESS** | pipeline comum + dedup canônico (`9cebc41`); mitigação por intenção (`64900c9`) medida em tuning e holdout; **meta P@5 ≥ 0,70 não atingida** (holdout 0,3250 com relevância provisória); chunks, resposta extrativa e ajuste do filtro pendentes |
-| F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
+| F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | **IN_PROGRESS** | pipeline comum + dedup canônico; resposta extrativa/chunks self-verified; direcionamento oficial `site:` testado em smoke (`3→7`, `0→6`, `2→6`); **meta P@5 ≥ 0,70 não atingida** (holdout 0,3250 com relevância provisória) |
+| F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | IN_PROGRESS | circuit breaker/pacer herdados; deadline global, cancelamento, concorrência limitada e falhas tipadas implementados/testados; janela longa e métricas operacionais ainda pendentes |
 | F5 | FREE_ONLY (motores e verticais) | **IN_PROGRESS** | P1-1/P1-2 bloqueados; P1-3 `NOT_CONFIGURED` |
-| F6 | ACESSO (F6-CORE obrigatório) | NOT_STARTED | módulo `access/` ausente |
-| F7 | Distribuição (wheel/sdist, Docker, instalação limpa, SBOM) | NOT_STARTED | build herdado existe; falta matriz de artefatos |
+| F6 | ACESSO (F6-CORE obrigatório) | IN_PROGRESS | detector tipado, corpus, métricas, orçamento e cancelamento local self-verified; falta p95 ponta a ponta em CI e probe autorizado real |
+| F7 | Distribuição (wheel/sdist, Docker, instalação limpa, SBOM) | IN_PROGRESS | wheel/sdist, CLI 4.1.0, Docker não-root e SBOM CycloneDX 1.5 aprovados localmente; execução CI remota ainda pendente |
 | F8–F9 | REST/OpenAPI, SDK, Studio | DEFERRED_TO_RELEASE | V5.1 |
 | F10–F12 | Reader universal, research/evidence, multimodal | DEFERRED_TO_RELEASE | V5.2 |
 | F13 | Escala, isolamento, observabilidade | DEFERRED_TO_RELEASE | V5.3 |
@@ -217,6 +217,62 @@ Nenhum item MUST foi rebaixado nesta rodada.
    extração (conteúdo remoto é dado por política, não por teste).
 4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
+
+## 11. Atualização Google CSE runtime — codex em 2026-12-04
+
+- O `NativeBackend` agora possui `google_cse` como backend opcional e usa somente o endpoint oficial `https://www.googleapis.com/customsearch/v1`.
+- O failover automático inclui Google CSE apenas quando `GOOGLE_CSE_API_KEY` e `GOOGLE_CSE_CX` estão configurados; a ausência dessas variáveis não gera erro nem altera os demais backends.
+- A seleção explícita está disponível por `SEARCHLIGHT_BACKEND=google_cse` e `search_config(action="set_backend", backend="google_cse")`.
+- Testes herméticos cobrem cadeia sem configuração, seleção explícita e payload/normalização da resposta JSON. Não houve chamada externa nem uso de credencial real.
+- Suíte completa: `272 passed`, 1 warning opcional; Ruff: `All checks passed`.
+
+EVIDENCE: `$env:PYTHONPATH='src'; pytest -q --basetemp=work/pytest-temp` → `272 passed` (`tests/test_resilience.py`, teste de Google CSE).
+EVIDENCE: `python -m ruff check src tests` → `All checks passed` (`src/searchlight/search/native.py`).
+
+O gate não é uma aprovação de cota, cobertura ou relevância do Google: isso exige chave/CX autorizados e execução externa separada.
+
+## 13. Atualização multilíngue — codex em 2026-12-04
+
+- O parâmetro `language` das ferramentas MCP agora chega ao `NativeBackend` e é aplicado por contexto de tarefa aos headers `Accept-Language` dos motores nativos.
+- `web_search`, `web_search_structured` e `web_search_and_read` foram alinhadas; tags inválidas ou com tentativa de injeção são ignoradas.
+- O isolamento usa `contextvars`, evitando que requisições concorrentes compartilhem o idioma umas das outras.
+- Suíte completa → `278 passed`, Ruff → `All checks passed`.
+
+EVIDENCE: `tests/test_search.py` → teste de normalização, rejeição de `pt\r\n...` e restauração do contexto; `src/searchlight/search/native.py` → `_invoke_engine`/`_language_headers`.
+
+## 14. Atualização recência — codex em 2026-12-04
+
+- `time_range` agora chega ao `NativeBackend` e é aplicado por contexto isolado, em vez de somente compor a chave de cache.
+- Mapeamentos públicos implementados: Google CSE `dateRestrict`, DuckDuckGo `df` e Brave `time`; Yandex/Bing/Baidu mantêm a consulta sem filtro específico quando não há contrato seguro equivalente.
+- Valores aceitos: `day`, `week`, `month`, `year`; entradas inválidas são ignoradas sem quebrar a busca.
+- Suíte completa → `279 passed`, Ruff → `All checks passed`.
+
+EVIDENCE: `tests/test_resilience.py` → payload Google CSE `dateRestrict=w1`; `src/searchlight/search/native.py` → `_normalize_time_range` e `_ACTIVE_TIME_RANGE`.
+
+## 15. Atualização superfície estruturada — codex em 2026-12-04
+
+- `web_search_structured` agora aceita `language` e `time_range` e os encaminha ao helper nativo, completando a paridade de contrato com as outras duas ferramentas de busca.
+- Teste hermético verifica os dois valores no helper fake; suíte completa → `279 passed`, Ruff → `All checks passed`.
+
+EVIDENCE: `tests/test_research.py::test_structured_search_returns_stable_json` → `language="pt-BR"` e `time_range="week"` observados.
+
+## 16. Atualização paridade de qualidade estruturada — codex em 2026-12-04
+
+- `web_search_structured` agora expande a consulta antes da recuperação e aplica as mesmas categorias da Quality Site Library no pós-processamento.
+- O JSON mantém a consulta original para agentes downstream; somente a consulta enviada ao provedor é enriquecida.
+- Teste hermético e suíte completa → `279 passed`; Ruff → `All checks passed`.
+
+EVIDENCE: `tests/test_research.py::test_structured_search_returns_stable_json` → backend fake recebeu `Python official`, payload retornou query `Python`.
+
+## 12. Atualização F3c smoke de direcionamento — codex em 2026-12-04
+
+- Smoke externo controlado, sem credencial, comparou a mesma consulta antes/depois do `site:` em três consultas documentais.
+- FastAPI: domínio oficial apareceu em `3` resultados na consulta original e `7` na expandida.
+- SQLAlchemy: `0` na original e `6` na expandida.
+- Dockerfile: `2` na original e `6` na expandida.
+- A amostra confirma o efeito operacional do direcionamento, mas não é benchmark global: são apenas 3 consultas, houve falhas isoladas de engines no log e o resultado depende do estado atual dos motores públicos.
+
+EVIDENCE: smoke Python com `NativeBackend.federated_search` e `enhance_query` → `3/7`, `0/6`, `2/6` resultados no domínio oficial por consulta; nenhuma chave foi usada.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
    ou eleve a permissão quando for necessário sincronizar.
 5. **Relevância provisória** — o dataset V6 é curadoria de um único autor. Sem dois anotadores
@@ -267,3 +323,169 @@ P@5 0,3250.
 - `master` segue em `21d4e75`; nenhum release, tag ou deploy publicado.
 
 EVIDENCE: gh run view 47245031057 --json status,conclusion -> completed/success (docs/EXECUTION_STATE.md)
+
+## V6.0 — F6-CORE inicial (em andamento, 2026-12-04)
+
+- `src/searchlight/access/verdict.py` define `AccessKind`, famílias challenge/renderizável/terminal e erros tipados.
+- `src/searchlight/access/detector.py` classifica sinais conservadores por status, headers, host de vendor e marcadores; widget isolado em página válida não bloqueia.
+- `src/searchlight/access/config.py` implementa `off|detect|auto|strict`, orçamento monotônico e defaults sem solver/proxy implícito.
+- `fetcher.py` classifica cada resposta antes do retorno; `web_read` não envia resposta bloqueada ao extrator nem ao cache. `strict` levanta `AccessBlockedError`; nenhum tier de evasão foi implementado.
+- `PYTHONPATH=src python -m pytest -q tests/test_access_detector.py tests/test_reader.py tests/test_answer.py tests/test_evidence.py` → 58 passed.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q --basetemp="$env:TEMP\searchlight-pytest-f6-full"` → 220 passed, 1 warning opcional.
+- `python -m ruff check src tests benchmarks` → All checks passed.
+- `tests/fixtures/access/cases.json` versiona 16 casos positivos (12 classes de challenge/controle mais terminal/renderizável) e 20 negativos longos; `access_diagnostics` e `search_metrics` retornam configuração e contadores sanitizados sem rede por padrão.
+- `AccessBudget` agora limita DNS/validação e requisições pelo mesmo orçamento monotônico; teste de expiração é hermético.
+- Teste hermético demonstra cancelamento de validação lenta quando o orçamento expira.
+- `PYTHONPATH=src python benchmarks/access_performance.py --samples 1000 --warmup 100` → detector válido p50 `0,5576 ms`, p95 `1,2705 ms`; baseline médio `1914,4 ms`; limite de 10% `191,44 ms`; comparação controlada `true`. Este resultado não substitui p95 ponta a ponta em CI.
+- `.github/workflows/benchmark.yml` agora executa essa medição no job credential-free e publica `access-performance.json` junto do baseline; YAML validado localmente.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q --basetemp="$env:TEMP\searchlight-pytest-f6-full4"` → 259 passed, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed.
+- Gate F6-CORE ainda `IN_PROGRESS`: p95 ponta a ponta em CI e probe autorizado real permanecem pendentes; `probe=true` permanece explicitamente sem rede nesta versão.
+
+## V6.0 — F4 resiliência (em andamento, 2026-12-04)
+
+- `NativeBackend.search()` limita pacer e cada engine ao deadline global `TOTAL_TIMEOUT`.
+- `NativeBackend.federated_search()` aplica deadline global à reunião de tarefas e cancela engines lentos quando o orçamento termina.
+- `tests/test_resilience.py::test_federated_search_enforces_global_deadline` injeta engines lentos e confirma `SearchError` tipado + cancelamento.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q --basetemp="$env:TEMP\searchlight-pytest-f4-full"` → 260 passed, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed.
+- `SearchError` agora expõe `kind` (`timeout`, `upstream`, `empty`) e `retryable` sem incluir conteúdo sensível; federação limita concorrência a `MAX_CONCURRENCY=4`.
+- `tests/test_resilience.py` cobre deadline/cancelamento, erro tipado, concorrência máxima e circuit breaker que ignora falhas repetidas; suíte → 263 passed, lint limpo.
+- Carga controlada hermética confirmou pico ≤ `MAX_CONCURRENCY` e terceira chamada não atingiu engine após duas falhas.
+- `ResilienceMetrics` registra `attempt`, `timeout`, `failure` e `circuit_open`; `search_metrics` agora expõe os contadores junto das métricas de acesso.
+- `python -m pytest -q --basetemp="$env:TEMP\searchlight-pytest-f4-full4"` → 264 passed, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed.
+- `PYTHONPATH=src python benchmarks/resilience_load.py --requests 200 --concurrency 16` → 200 requisições concluídas; p50 `15,7998 ms`, p95 `17,8308 ms`, máximo `18,032 ms`, `attempt=400`; carga hermética com dois engines controlados e `MAX_CONCURRENCY=4`.
+- `PYTHONUTF8=1 PYTHONPATH=src python -m pytest -q --basetemp="$env:TEMP\searchlight-pytest-f4-full5"` → 264 passed, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed.
+- F4 permanece `IN_PROGRESS`: falta retenção histórica/persistente e uma execução CI remota para transformar a evidência controlada em relatório operacional durável.
+- `ResilienceHistory` adiciona snapshots JSONL limitados, escrita atômica e leitura tolerante; por padrão usa `~/.searchlight/resilience-metrics.jsonl`, com `SEARCHLIGHT_METRICS_HISTORY=false` para desativar e `SEARCHLIGHT_METRICS_HISTORY_MAX` para limitar retenção. O registro contém somente timestamp e contadores agregados.
+- `tests/test_resilience.py` → 10 testes de resiliência/histórico; suíte completa → 266 passed, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed.
+- F4 continua `IN_PROGRESS`: histórico local agora é self-verified; ainda falta execução CI remota e integração operacional externa, se exigida pelo ambiente de release.
+- A matriz de comparação mantém adaptadores próprios para `serpapi`, `jina` e `linkup`; `tests/test_comparison.py` passou a proteger explicitamente esses nomes contra regressão. Verificação específica → 21 passed; lint limpo. Isso comprova contrato/adaptador local, não execução externa nem disponibilidade comercial.
+- F3c ablação de tuning (24 consultas `doc_lookup`, holdout não tocado): baseline com pool 10 → `raw` P@5 `0,4333`, `intent` `0,3917`, `full` `0,2250`; hipótese de pool de recuperação 20 → `raw` `0,4250`, `intent` `0,3583`, `full` `0,1500`. Hipótese rejeitada; não alterada no runtime. O harness agora aceita `--retrieval-results` para reproduzir a comparação.
+- Medição adicional do caminho real com `--quality-boost`: `intent` subiu para P@5 `0,4083` e MRR `0,8708` (versus `0,3917`/`0,8604` sem boost, mesmas 24 queries). O boost foi mantido; ainda fica abaixo do `raw` `0,4333` e não fecha a meta de relevância.
+- Hipótese rejeitada: reranking documental por sinais superficiais de domínio/caminho/título reduziu `intent` para P@5 `0,3083` e MRR `0,6677` em 24 queries; a implementação foi revertida e não altera o runtime. Testes pós-reversão → 15 passed; lint limpo.
+- Corrigida divergência no caminho `web_search_and_read`: agora ele usa `enhance_query` e `matched_categories` no mesmo padrão de `web_search`, mas mantém a consulta original na saída. Teste hermético confirma consulta enriquecida no backend, categorias aplicadas e texto original exibido; pesquisa/pipeline → 12 passed; lint limpo.
+- Verificação completa após a correção → `267 passed`, 1 warning opcional; `python -m ruff check src tests benchmarks` → All checks passed; `git diff --check` sem erro.
+- F7 distribuição: `python -m build --wheel --sdist --outdir work-build-final` → wheel `searchlight_mcp-4.1.0-py3-none-any.whl` e sdist `searchlight_mcp-4.1.0.tar.gz` gerados; inspeção confirmou `access/detector.py`, `processing/evidence.py`, `search/resilience.py` e `server.py` no wheel e os módulos novos no sdist. Instalação isolada `--no-deps` importou os módulos internos; import completo do servidor não foi declarado porque a instalação de `mcp` no venv encontrou lock `WinError 32` no ambiente Windows.
+- Smoke instalado repetido em venv novo com `--system-site-packages`: wheel instalado, `import searchlight.server` e `import searchlight.__main__` → ok; `Scripts/searchlight.exe` → executável. O entrypoint não implementa `--help` e inicia o servidor diretamente, portanto não foi tratado como falha de pacote.
+- CLI corrigido em `src/searchlight/__main__.py`: `--help` e `--version` adicionados, mantendo execução normal sem argumentos. Build `work-build-final2` e smoke do wheel instalado → ajuda exibida e versão `searchlight-mcp 4.1.0`.
+- Verificação final da rodada → `267 passed`, 1 warning opcional; Ruff → All checks passed; `git diff --check` sem erro.
+- Workflow credential-free atualizado: após construir o wheel, instala o artefato com `--no-deps` e executa `searchlight --help`/`searchlight --version`; YAML validado localmente com 2 jobs. A execução remota ainda não ocorreu nesta rodada.
+- Docker: `Dockerfile`/`.dockerignore` adicionados; imagem `searchlight-mcp:local` construída com sucesso. Primeiro smoke encontrou `Path.home()=/nonexistent` no usuário system e foi corrigido com `HOME=/home/searchlight` e home gravável. Smoke final → versão `4.1.0`, ajuda exibida, usuário `searchlight` não-root e varredura de env sem API_KEY/TOKEN/SECRET.
+- CI credential-free agora também constrói `searchlight-mcp:ci` e executa os dois smoke tests Docker (`--help`, `--version`); YAML local continua válido. A execução remota ainda não ocorreu.
+- F8: adaptador oficial `google-custom-search` adicionado à matriz; exige `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX`, usa `https://www.googleapis.com/customsearch/v1` e limita `num` a 10. Resposta sintética/teste → 23 passed; dry-run → `configured=false` sem variáveis e sem valores secretos; nenhuma chamada real foi feita.
+- Workflow externo autorizado atualizado com secrets `GOOGLE_CSE_API_KEY`/`GOOGLE_CSE_CX`, endpoint, custo e plano do Google CSE; job credential-free não recebe essas variáveis. YAML local válido e matriz → 23 passed; execução remota pendente.
+- Auditoria final da rodada: scan de valores com padrões de tokens de comprimento mínimo → nenhum valor encontrado; suíte completa → `269 passed`, 1 warning opcional; Ruff → All checks passed; `git diff --check` sem erro. Nomes de variáveis `*_API_KEY` e fixtures `test-*` não são valores secretos.
+
+## 17. Atualização final de paridade e verificação — codex em 2026-12-04
+
+- `web_answer` aceita `language` e `time_range`, usa `enhance_query`/`matched_categories` e mantém o contrato extrativo, sem síntese não suportada.
+- Verificação local: `PYTHONPATH=src pytest -q --basetemp=work/pytest-temp` → 279 passed, 1 warning de configuração/dependência opcional.
+- `python -m ruff check src tests benchmarks scripts` → All checks passed; `git diff --check` → sem erros.
+- Status honesto: F3 relevância, F4 CI/integração operacional, F6 p95 CI/probe autorizado, F7 CI remoto e F8 execução externa continuam em andamento.
+
+## 18. Atualização F3c filtro documental — codex em 2026-12-04
+
+- `DOC_OPTIONS` não aplica o filtro mínimo de snippet; consultas gerais permanecem com o filtro.
+- Teste de regressão confirma que um snippet oficial curto (`API`) é preservado em consulta documental.
+- Ablação holdout `doc_lookup` (16 consultas, recuperação atual, quality boost) → `intent` P@5 `0,3625`, MRR `0,6536`; melhoria sobre a rodada anterior (`0,3250`).
+- A meta P@5 ≥ 0,70 continua aberta; esta alteração é apenas uma melhoria self-verified.
+
+## 19. Atualização F3c canonicalização e regressão final — codex em 2026-12-04
+
+- `canonical_url` remove portas padrão HTTP/HTTPS e preserva portas não padrão, corrigindo a divergência entre implementação e documentação de deduplicação.
+- Verificação final: `PYTHONPATH=src pytest -q --basetemp=work/pytest-temp` → 281 passed, 1 warning opcional; Ruff → All checks passed; `git diff --check` → sem erros.
+
+## 20. Atualização multilíngue — precedência de idioma explícito — codex em 2026-12-04
+
+- `NativeBackend` usa o idioma explícito para escolher a cadeia de motores; a detecção pelo conteúdo da query só é usada quando o idioma não foi informado.
+- `zh`/`zh-*` roteia para Baidu/Bing China; idiomas explícitos não-chineses permanecem na cadeia global.
+- Testes direcionados → 46 passed; o teste protege consulta inglesa com `zh-CN` e consulta chinesa com `en-US`.
+- Regressão integrada após compatibilizar doubles de resiliência → 283 passed, 1 warning opcional; Ruff e `git diff --check` verdes.
+
+## 21. Atualização SearXNG no runtime — codex em 2026-12-04
+
+- `NativeBackend` ganhou `searxng` opcional via `SEARXNG_URL`, com endpoint `/search`, `format=json`, idioma e recência; sem variável, permanece fora da cadeia automática.
+- O endpoint rejeita esquema não HTTP(S) e credenciais embutidas. Instância local auto-hospedada é permitida por ser configuração explícita do operador.
+- Testes herméticos cobrem parsing, seleção e estado não configurado; probe externo autorizado ainda não foi executado.
+- Verificação final da rodada → 285 passed, 1 warning opcional; Ruff e `git diff --check` verdes; wheel 4.1.0 reconstruído.
+- Probe local de SearXNG em `localhost:8080` → indisponível; nenhuma chamada externa foi feita e o backend continua opcional.
+
+## 22. Smoke operacional SearXNG — codex em 2026-12-04
+
+- Container oficial `searxng/searxng:latest` executado localmente em `127.0.0.1:18080`, sem publicação externa.
+- `/search?format=json` → HTTP 200; `web_search` via Searchlight → `native:searxng`, com idioma e recência encaminhados.
+- Probe de backend explícito limitado ao endpoint configurado; regressão final → 285 passed, 1 warning opcional; Ruff/diff-check verdes.
+
+## 23. Provedores licenciados no runtime — codex em 2026-12-04
+
+- `src/searchlight/search/providers.py` adiciona adaptadores runtime para Tavily, Exa, Serper e Brave Search API.
+- Auto mode só inclui esses provedores quando a chave existe e o nome está em `SEARCHLIGHT_LICENSED_PROVIDERS`; isso evita chamadas pagas implícitas.
+- Testes herméticos cobrem payloads e normalização; nenhuma chave real foi usada. A cobertura dos demais adaptadores permanece no benchmark até promoção individual.
+- A camada agora cobre Tavily, Exa, Serper, Brave Search API, Jina, Linkup, Kagi, Firecrawl e Perplexity; contratos experimentais continuam sem promoção automática.
+- Verificação da fatia → 294 passed, 1 warning opcional; Ruff e `git diff --check` verdes; nenhuma API licenciada real foi chamada.
+
+## 24. Observabilidade de provedores — codex em 2026-12-04
+
+- `licensed_provider_status` expõe estado sanitizado dos provedores licenciados e da allowlist, sem valores de chaves ou endpoints secretos.
+- Regressão final → 296 passed, 1 warning opcional; Ruff/diff-check verdes; wheel 4.1.0 reconstruído em `work-build-final7`.
+
+## 25. Provedores configuráveis restantes — codex em 2026-12-04
+
+- Parallel foi promovido ao runtime; LangSearch, TinyFish, Keenable, Open-WebSearch, Agent Search e Jiro usam adaptador genérico somente com endpoint explícito.
+- Nenhum contrato experimental foi inferido como oficial; sem endpoint, o provedor permanece não configurado.
+- Verificação → 297 passed, 1 warning opcional; Ruff/diff-check verdes; wheel 4.1.0 em `work-build-final8`.
+
+## 26. Busca onion pública via SearXNG — codex em 2026-12-04
+
+- `onion_search` usa a categoria `onions` do SearXNG configurado, com opt-in Tor e sem acesso direto arbitrário a hosts onion.
+- Teste hermético protege a categoria; regressão final → 298 passed, 1 warning opcional; Ruff/diff-check verdes; wheel 4.1.0 em `work-build-final9`.
+
+## 27. Catálogo documental global ampliado — codex em 2026-12-04
+
+- `DOC_SITE_HINTS` passou a direcionar consultas documentais para domínios oficiais de Python, NumPy, pandas, Go, Node.js, Kubernetes, SQLite, Redis, RFC, WCAG, NIST e GDPR, além dos ecossistemas já cobertos.
+- `recommendation` foi incluído nos termos de intenção documental; a regra continua sem efeito em consultas gerais e respeita `site:` fornecido pelo usuário.
+- Verificação local: 306 testes passaram, 1 warning opcional; Ruff passou e `git diff --check` não encontrou erros.
+
+EVIDENCE: `PYTHONPATH=src python -m pytest -q --basetemp=work/pytest-temp-final` → 306 passed (`tests/test_sites_library.py`).
+
+- Wheel 4.1.0 reconstruído em `work-build-final11`; inspeção do pacote confirmou o catálogo documental ampliado.
+
+EVIDENCE: `python -m build --wheel --outdir work-build-final11` → wheel gerado; smoke do ZIP → `wheel_catalog_smoke=ok`.
+
+## 28. Ablação do caminho de produção — codex em 2026-12-04
+
+- O harness agora permite separar expansão de recuperação (`--enhance-retrieval-query`) do boost pós-processamento.
+- No holdout documental com expansão, retrieval bruto marcou P@5 `0,7250`; a variante `intent` marcou `0,6500` após deduplicação. A meta da pipeline final continua pendente.
+- A deduplicação não foi removida: contar URLs repetidas aumentaria artificialmente a métrica e violaria o objetivo de resultados distintos.
+
+EVIDENCE: `work/ablation-production-holdout.json` → 16 consultas, `raw=0,7250`, `intent=0,6500`, `relevance_status=provisional`.
+
+## 29. Cobertura SearXNG no holdout — codex em 2026-12-04
+
+- Repetição contra SearXNG local autorizado (`SEARXNG_URL=http://127.0.0.1:18080`) elevou a variante final `intent` para P@5 `0,7625` e MRR `0,9219` em 16 consultas documentais.
+- A meta F3 P@5 ≥ `0,70` foi atingida nessa execução controlada, sem remover deduplicação. O aceite global permanece pendente de repetição no CI e de validação do dataset provisional.
+
+EVIDENCE: `work/ablation-production-searxng-holdout.json` → `raw=0,8375`, `intent=0,7625`, média de 8,12 resultados distintos.
+
+## 30. F6 benchmark local de acesso — codex em 2026-12-04
+
+- 1000 amostras do detector produziram p50 `0,6213 ms`, p95 `1,2260 ms` e máximo `3,6938 ms`, contra orçamento de `191,44 ms`.
+- Testes direcionados de acesso/resiliência → 63 passed; Ruff passou. CI e probe externo autorizado continuam pendentes.
+
+EVIDENCE: `python benchmarks/access_performance.py` → p95 `1,226 ms`, dentro do orçamento de 10%.
+
+## 31. CI reproduzível para qualidade e F6 — codex em 2026-12-04
+
+- `.github/workflows/benchmark.yml` agora sobe SearXNG com `.github/searxng-ci-settings.yml`, verifica JSON e publica `ablation-production-searxng-ci.json` junto dos artifacts.
+- A imagem do fixture foi fixada por digest para evitar alteração silenciosa da versão no CI.
+- Validação local do YAML e smoke Docker passaram; execução remota desta revisão ainda não foi realizada.
+
+EVIDENCE: `yaml.safe_load(.github/workflows/benchmark.yml)` → `yaml_ok`; fixture Docker → `searxng_ci_fixture=ok`.
+
+## 32. Template seguro de ambiente — codex em 2026-12-04
+
+- `.env.example` documenta todos os adaptadores e configurações opcionais sem valores de chaves.
+- Teste dedicado verifica completude dos nomes e ausência de padrões de segredo; suíte final → 307 passed, 1 warning opcional.
+
+EVIDENCE: `tests/test_env_example.py` → 1 passed; `PYTHONPATH=src pytest -q` → 307 passed.
+
+- README atualizado com fluxo seguro para `.env.example`, allowlist de provedores pagos e configuração do SearXNG; nenhuma credencial adicionada.

@@ -131,6 +131,42 @@ class TestEnhanceQuery:
         anthropic_count = parts.count("anthropic")
         assert anthropic_count <= 2  # at most once from original + once from another category
 
+    def test_documentation_query_gets_narrow_official_site_hint(self, loaded_sites):
+        query, cats = enhance_query("FastAPI OAuth2 JWT tutorial documentation")
+        assert "site:fastapi.tiangolo.com" in query
+        assert cats == ["python"]
+
+        query, _cats = enhance_query("Dockerfile reference documentation")
+        assert "site:docs.docker.com" in query
+
+    def test_site_hint_does_not_override_user_scoped_query(self, loaded_sites):
+        query, _cats = enhance_query("FastAPI documentation site:example.com")
+        assert "site:fastapi.tiangolo.com" not in query
+        assert "site:example.com" in query
+
+    def test_documentation_hint_handles_punctuation(self, loaded_sites):
+        query, _cats = enhance_query("FastAPI, documentation")
+        assert "site:fastapi.tiangolo.com" in query
+
+    @pytest.mark.parametrize(
+        ("query", "domain"),
+        [
+            ("Python asyncio official documentation", "docs.python.org"),
+            ("NumPy advanced array indexing reference", "numpy.org"),
+            ("pandas groupby user guide", "pandas.pydata.org"),
+            ("Go context package documentation", "pkg.go.dev"),
+            ("Node.js fs API documentation", "nodejs.org"),
+            ("SQLite WAL documentation", "sqlite.org"),
+            ("RFC 9110 HTTP semantics", "rfc-editor.org"),
+            ("WCAG 2.2 recommendation", "w3.org"),
+        ],
+    )
+    def test_documentation_hint_covers_major_official_ecosystems(
+        self, loaded_sites, query, domain
+    ):
+        enhanced, _cats = enhance_query(query)
+        assert f"site:{domain}" in enhanced
+
 
 class TestBoostResults:
     def _make_result(self, url: str, rank: int = 0) -> SearchResult:

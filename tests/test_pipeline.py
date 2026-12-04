@@ -91,6 +91,12 @@ class TestIntentPolicy:
     def test_doc_policy_skips_rerank_and_relaxes_domain_cap(self):
         options = options_for("Kubernetes deployment documentation")
         assert options == DOC_OPTIONS
+        assert options.filter is False
         assert options.rerank is False
         assert options.max_per_domain == 10
         assert options_for("best sourdough recipe") == DEFAULT_OPTIONS
+
+    def test_doc_policy_keeps_short_authoritative_snippets(self):
+        result = _result("https://docs.example/reference", snippet="API")
+        processed = postprocess("Python API documentation", [result])
+        assert [item.url for item in processed] == [result.url]

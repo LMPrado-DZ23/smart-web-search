@@ -44,6 +44,7 @@ Nunca coloque valores dessas variáveis em README, issues, logs ou relatórios.
 | Perplexity | `PERPLEXITY_API_KEY` | `PERPLEXITY_SEARCH_ENDPOINT` |
 | Serper | `SERPER_API_KEY` | `SERPER_SEARCH_ENDPOINT` |
 | SerpApi | `SERPAPI_API_KEY` | `SERPAPI_SEARCH_ENDPOINT` |
+| Google Programmable Search | `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX` | `GOOGLE_CSE_SEARCH_ENDPOINT` |
 | Jina | `JINA_API_KEY` | `JINA_SEARCH_ENDPOINT` |
 | Linkup | `LINKUP_API_KEY` | `LINKUP_SEARCH_ENDPOINT` |
 | LangSearch | `LANGSEARCH_API_KEY` | `LANGSEARCH_SEARCH_ENDPOINT` |

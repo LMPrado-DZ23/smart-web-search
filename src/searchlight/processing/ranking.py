@@ -11,7 +11,20 @@ from searchlight.search.base import SearchResult
 def canonical_url(url: str) -> str:
     """Normalize harmless URL differences for cross-engine deduplication."""
     parts = urlsplit(urldefrag(url)[0])
-    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query, ""))
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        # Preserve an unparsable authority rather than making unrelated URLs
+        # collide; normal search-result URLs never take this branch.
+        return urlunsplit((scheme, parts.netloc.lower(), parts.path.rstrip("/"), parts.query, ""))
+
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    default_port = (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
+    authority = host if port is None or default_port else f"{host}:{port}"
+    return urlunsplit((scheme, authority, parts.path.rstrip("/"), parts.query, ""))
 
 
 def rrf_fuse(result_sets: list[list[SearchResult]], *, k: int = 60, limit: int = 20) -> list[SearchResult]:

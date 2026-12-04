@@ -32,7 +32,11 @@ class PipelineOptions:
 
 
 DEFAULT_OPTIONS = PipelineOptions()
-DOC_OPTIONS = PipelineOptions(rerank=False, max_per_domain=10)
+# Public documentation engines frequently return short but authoritative
+# snippets (for example a one-line API signature).  Dropping those before
+# ranking hurts official-doc lookup more than it removes spam, especially
+# after the query has already received an explicit quality-site hint.
+DOC_OPTIONS = PipelineOptions(filter=False, rerank=False, max_per_domain=10)
 
 DOC_INTENT_TERMS = frozenset(
     {

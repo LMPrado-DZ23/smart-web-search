@@ -15,6 +15,11 @@ from urllib.parse import urljoin, urlparse
 import certifi
 import httpx
 
+from searchlight.access.config import AccessBudget, AccessConfig, build_access_config
+from searchlight.access.detector import detect
+from searchlight.access.metrics import access_metrics
+from searchlight.access.verdict import AccessBlockedError, AccessVerdict
+
 logger = logging.getLogger("searchlight.reader.fetcher")
 
 DEFAULT_TIMEOUT = 15.0
@@ -46,6 +51,10 @@ class FetchedPage:
     tls_verified: bool = True
     location: str = ""
     resolved_ip: str = ""
+    access: AccessVerdict | None = None
+    blocked: bool = False
+    tier: str = "T0"
+    access_reason: str = ""
 
     @property
     def is_success(self) -> bool:
@@ -260,6 +269,7 @@ async def fetch_page(
     *,
     proxy: str | None = None,
     allow_onion: bool = False,
+    access: AccessConfig | None = None,
 ) -> FetchedPage:
     """Fetch a web page with verified TLS and per-hop SSRF validation.
 
@@ -270,13 +280,27 @@ async def fetch_page(
     ``SEARCHLIGHT_ALLOW_INSECURE_TLS=true`` is explicitly set, and the returned
     page then records ``tls_verified=False``.
     """
+    policy = access or build_access_config()
+    budget = AccessBudget(policy.budget_seconds)
     current = url
     for _ in range(MAX_REDIRECTS + 1):
+        if budget.expired:
+            raise TimeoutError("Access budget exhausted before fetch")
         if is_onion_url(current) and not proxy:
             raise ValueError("Onion URLs require an explicit Tor proxy")
-        pin = await _validate_target(current, allow_onion=allow_onion)
+        pin = await asyncio.wait_for(
+            _validate_target(current, allow_onion=allow_onion),
+            timeout=budget.timeout_for(timeout),
+        )
         # A proxy resolves the destination itself, so an IP pin cannot apply.
-        page = await _fetch_once(current, timeout, proxy=proxy, pin=None if proxy else pin)
+        page = await _fetch_once(
+            current,
+            budget.timeout_for(timeout),
+            proxy=proxy,
+            pin=None if proxy else pin,
+        )
+        if page.blocked and policy.mode == "strict" and page.access:
+            raise AccessBlockedError(current, page.access, "T0")
         if page.status_code not in REDIRECT_STATUSES or not page.location:
             return page
         current = urljoin(current, page.location)
@@ -318,7 +342,7 @@ async def _do_fetch(
     content_type = response.headers.get("content-type", "text/html")
     encoding = response.encoding or "utf-8"
 
-    return FetchedPage(
+    page = FetchedPage(
         url=url,
         status_code=response.status_code,
         content_type=content_type,
@@ -328,6 +352,11 @@ async def _do_fetch(
         location=response.headers.get("location", ""),
         resolved_ip=pin or "",
     )
+    page.access = detect(page.html, page.status_code, page.url, response.headers)
+    access_metrics.record(page.access)
+    page.blocked = page.access.blocked
+    page.access_reason = "; ".join(page.access.reasons)
+    return page
 
 
 async def fetch_via_jina(url: str, timeout: float = JINA_TIMEOUT) -> FetchedPage:
@@ -346,7 +375,7 @@ async def fetch_via_jina(url: str, timeout: float = JINA_TIMEOUT) -> FetchedPage
         response = await client.get(jina_url)
     elapsed = int((time.monotonic() - start) * 1000)
 
-    return FetchedPage(
+    page = FetchedPage(
         url=url,
         status_code=response.status_code,
         content_type="text/markdown",
@@ -354,6 +383,11 @@ async def fetch_via_jina(url: str, timeout: float = JINA_TIMEOUT) -> FetchedPage
         encoding="utf-8",
         elapsed_ms=elapsed,
     )
+    page.access = detect(page.html, page.status_code, page.url, response.headers)
+    access_metrics.record(page.access)
+    page.blocked = page.access.blocked
+    page.access_reason = "; ".join(page.access.reasons)
+    return page
 
 
 def is_valid_url(url: str) -> bool:

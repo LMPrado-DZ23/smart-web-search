@@ -9,6 +9,7 @@ from benchmarks.comparison import (
     BenchmarkQuery,
     BraveAdapter,
     FirecrawlAdapter,
+    GoogleCustomSearchAdapter,
     JinaAdapter,
     KagiAdapter,
     LinkupAdapter,
@@ -62,6 +63,8 @@ def test_provider_matrix_includes_verified_free_and_paid_candidates(monkeypatch)
     monkeypatch.delenv("SEARCHLIGHT_BENCHMARK_PROVIDERS", raising=False)
     names = {adapter.name for adapter in adapters()}
     assert {"searchlight", "parallel", "langsearch", "tinyfish", "keenable"} <= names
+    assert {"serpapi", "jina", "linkup"} <= names
+    assert "google-custom-search" in names
     assert "duckduckgo-instant-answer" in names
 
 
@@ -311,6 +314,45 @@ async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):
     linkup = await LinkupAdapter().search("query", 1)
     assert linkup.status == "ok"
     assert linkup.results[0].title == "L"
+
+
+@pytest.mark.asyncio
+async def test_official_google_custom_search_response_shape(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"items": [{"title": "G", "link": "https://developers.google.com", "snippet": "snippet"}]}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, **kwargs):
+            assert url == "https://www.googleapis.com/customsearch/v1"
+            assert kwargs["params"]["cx"] == "test-cx"
+            assert kwargs["params"]["num"] == 1
+            return FakeResponse()
+
+    monkeypatch.setenv("GOOGLE_CSE_API_KEY", "test-google")
+    monkeypatch.setenv("GOOGLE_CSE_CX", "test-cx")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    google = await GoogleCustomSearchAdapter().search("query", 1)
+    assert google.status == "ok"
+    assert google.results[0].url == "https://developers.google.com"
+
+
+def test_google_custom_search_requires_key_and_cx(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CSE_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_CSE_CX", raising=False)
+    adapter = GoogleCustomSearchAdapter()
+    assert adapter.configured() is False
 
 
 @pytest.mark.asyncio

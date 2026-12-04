@@ -43,7 +43,7 @@ permissions:
 jobs:
   verify-and-benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,8 +63,70 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+      - name: Measure F6 access detector overhead
+        env:
+          PYTHONPATH: src
+        run: python benchmarks/access_performance.py --samples 1000 --warmup 100 > access-performance.json
+
+      - name: Start credential-free SearXNG quality fixture
+        run: |
+          docker run --detach --rm \
+            --name searchlight-searxng-ci \
+            --publish 18080:8080 \
+            --volume "$GITHUB_WORKSPACE/.github/searxng-ci-settings.yml:/etc/searxng/settings.yml:ro" \
+            searxng/searxng@sha256:86536739a79dcc0dfd2d5be129b241333ed0a3134cf393959957ab4f3b3c065d
+
+      - name: Wait for SearXNG JSON endpoint
+        run: |
+          ready=false
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent --show-error \
+              'http://127.0.0.1:18080/search?q=searchlight&format=json' \
+              -o /tmp/searxng-health.json; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path('/tmp/searxng-health.json').read_text())
+          assert isinstance(payload.get('results'), list)
+          PY
+
+      - name: Run credential-free SearXNG quality holdout
+        env:
+          PYTHONPATH: src
+          SEARXNG_URL: http://127.0.0.1:18080
+        run: |
+          python benchmarks/ablation.py \
+            --category doc_lookup \
+            --split holdout \
+            --quality-boost \
+            --enhance-retrieval-query \
+            --output ablation-production-searxng-ci.json
+
       - name: Build wheel
         run: python -m build --wheel --outdir work-build
+
+      - name: Smoke test built wheel and CLI
+        run: |
+          python -m pip install --force-reinstall --no-deps work-build/*.whl
+          searchlight --help
+          searchlight --version
+
+      - name: Generate runtime SBOM
+        run: python scripts/generate_sbom.py --output searchlight-sbom.json
+
+      - name: Build Docker image
+        run: docker build -t searchlight-mcp:ci .
+
+      - name: Smoke test Docker image
+        run: |
+          docker run --rm searchlight-mcp:ci --help
+          docker run --rm searchlight-mcp:ci --version
 
       - name: Run credential-free baseline
         env:
@@ -76,7 +138,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: searchlight-benchmark-${{ github.sha }}
-          path: benchmark-report-ci.json
+          path: |
+            benchmark-report-ci.json
+            access-performance.json
+            ablation-production-searxng-ci.json
+            searchlight-sbom.json
           if-no-files-found: error
 
   external-authorized-matrix:
@@ -115,6 +181,8 @@ jobs:
           PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          GOOGLE_CSE_API_KEY: ${{ secrets.GOOGLE_CSE_API_KEY }}
+          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
           JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
           LINKUP_API_KEY: ${{ secrets.LINKUP_API_KEY }}
           LANGSEARCH_API_KEY: ${{ secrets.LANGSEARCH_API_KEY }}
@@ -133,6 +201,7 @@ jobs:
           PERPLEXITY_SEARCH_ENDPOINT: ${{ vars.PERPLEXITY_SEARCH_ENDPOINT }}
           SERPER_SEARCH_ENDPOINT: ${{ vars.SERPER_SEARCH_ENDPOINT }}
           SERPAPI_SEARCH_ENDPOINT: ${{ vars.SERPAPI_SEARCH_ENDPOINT }}
+          GOOGLE_CSE_SEARCH_ENDPOINT: ${{ vars.GOOGLE_CSE_SEARCH_ENDPOINT }}
           JINA_SEARCH_ENDPOINT: ${{ vars.JINA_SEARCH_ENDPOINT }}
           LINKUP_SEARCH_ENDPOINT: ${{ vars.LINKUP_SEARCH_ENDPOINT }}
           OPEN_WEBSEARCH_ENDPOINT: ${{ vars.OPEN_WEBSEARCH_ENDPOINT }}
@@ -152,6 +221,7 @@ jobs:
           BENCHMARK_COST_PERPLEXITY_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_PERPLEXITY_USD_PER_QUERY || secrets.BENCHMARK_COST_PERPLEXITY_USD_PER_QUERY }}
           BENCHMARK_COST_SERPER_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_SERPER_USD_PER_QUERY || secrets.BENCHMARK_COST_SERPER_USD_PER_QUERY }}
           BENCHMARK_COST_SERPAPI_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_SERPAPI_USD_PER_QUERY || secrets.BENCHMARK_COST_SERPAPI_USD_PER_QUERY }}
+          BENCHMARK_COST_GOOGLE_CUSTOM_SEARCH_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_GOOGLE_CUSTOM_SEARCH_USD_PER_QUERY || secrets.BENCHMARK_COST_GOOGLE_CUSTOM_SEARCH_USD_PER_QUERY }}
           BENCHMARK_COST_JINA_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_JINA_USD_PER_QUERY || secrets.BENCHMARK_COST_JINA_USD_PER_QUERY }}
           BENCHMARK_COST_LINKUP_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_LINKUP_USD_PER_QUERY || secrets.BENCHMARK_COST_LINKUP_USD_PER_QUERY }}
           BENCHMARK_COST_LANGSEARCH_USD_PER_QUERY: ${{ vars.BENCHMARK_COST_LANGSEARCH_USD_PER_QUERY || secrets.BENCHMARK_COST_LANGSEARCH_USD_PER_QUERY }}
@@ -170,6 +240,7 @@ jobs:
           BENCHMARK_PLAN_PERPLEXITY: ${{ vars.BENCHMARK_PLAN_PERPLEXITY || secrets.BENCHMARK_PLAN_PERPLEXITY }}
           BENCHMARK_PLAN_SERPER: ${{ vars.BENCHMARK_PLAN_SERPER || secrets.BENCHMARK_PLAN_SERPER }}
           BENCHMARK_PLAN_SERPAPI: ${{ vars.BENCHMARK_PLAN_SERPAPI || secrets.BENCHMARK_PLAN_SERPAPI }}
+          BENCHMARK_PLAN_GOOGLE_CUSTOM_SEARCH: ${{ vars.BENCHMARK_PLAN_GOOGLE_CUSTOM_SEARCH || secrets.BENCHMARK_PLAN_GOOGLE_CUSTOM_SEARCH }}
           BENCHMARK_PLAN_JINA: ${{ vars.BENCHMARK_PLAN_JINA || secrets.BENCHMARK_PLAN_JINA }}
           BENCHMARK_PLAN_LINKUP: ${{ vars.BENCHMARK_PLAN_LINKUP || secrets.BENCHMARK_PLAN_LINKUP }}
           BENCHMARK_PLAN_LANGSEARCH: ${{ vars.BENCHMARK_PLAN_LANGSEARCH || secrets.BENCHMARK_PLAN_LANGSEARCH }}

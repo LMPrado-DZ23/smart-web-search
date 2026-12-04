@@ -24,7 +24,7 @@ python benchmarks/benchmark_compare.py --output benchmark-report-searchlight.jso
 
 The matrix recognizes Searchlight, Parallel, Brave, Tavily, Exa, Firecrawl,
 SearXNG, Open-WebSearch, Agent Search, Kagi, Perplexity, Serper, SerpApi, Jina, Linkup, Jiro,
-LangSearch, TinyFish, Keenable and DuckDuckGo Instant Answer. API-backed
+Google Programmable Search, LangSearch, TinyFish, Keenable and DuckDuckGo Instant Answer. API-backed
 providers require credentials or endpoints supplied through environment
 variables documented in the root README. Unconfigured providers are reported as
 `not_configured` and excluded from rankings.

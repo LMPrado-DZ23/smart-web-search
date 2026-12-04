@@ -27,6 +27,7 @@ except ModuleNotFoundError:  # direct ``python benchmarks/ablation.py``
 
 from searchlight.processing.pipeline import PipelineOptions, postprocess
 from searchlight.processing.ranking import canonical_url
+from searchlight.sites_library import enhance_query
 
 K = 5
 MAX_RESULTS = 10
@@ -80,22 +81,35 @@ def reciprocal_rank(urls: list[str], domains: list[str]) -> float:
     return 0.0
 
 
-async def run_ablation(queries: list[dict], search, *, k: int = K, max_results: int = MAX_RESULTS) -> dict:
+async def run_ablation(
+    queries: list[dict],
+    search,
+    *,
+    k: int = K,
+    max_results: int = MAX_RESULTS,
+    retrieval_results: int | None = None,
+    quality_boost: bool = False,
+    enhance_retrieval_query: bool = False,
+) -> dict:
     rows: list[dict] = []
     for query in queries:
-        candidates = await search(query["query"], max_results)
+        retrieval_query = (
+            enhance_query(query["query"])[0] if enhance_retrieval_query else query["query"]
+        )
+        candidates = await search(retrieval_query, retrieval_results or max_results)
         row = {
             "id": query["id"],
             "category": query["category"],
             "split": query["split"],
             "variants": {},
         }
+        matched_categories = enhance_query(query["query"])[1] if quality_boost else []
         for name, options in VARIANTS.items():
             processed = postprocess(
                 query["query"],
                 candidates,
                 limit=max_results,
-                matched_categories=[],
+                matched_categories=matched_categories,
                 options=options,
             )
             returned = [result.url for result in processed]
@@ -158,6 +172,21 @@ def main() -> None:
     parser.add_argument("--split", default="holdout")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--max-results", type=int, default=MAX_RESULTS)
+    parser.add_argument(
+        "--retrieval-results",
+        type=int,
+        help="candidate pool size before post-processing; defaults to --max-results",
+    )
+    parser.add_argument(
+        "--quality-boost",
+        action="store_true",
+        help="apply the configured quality-site categories during post-processing",
+    )
+    parser.add_argument(
+        "--enhance-retrieval-query",
+        action="store_true",
+        help="use the production quality-site query expansion before retrieval",
+    )
     parser.add_argument("--k", type=int, default=K)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -174,7 +203,19 @@ def main() -> None:
     async def search(query: str, max_results: int):
         return await backend.federated_search(query, max_results=max_results)
 
-    result = asyncio.run(run_ablation(queries, search, k=args.k, max_results=args.max_results))
+    if args.retrieval_results is not None and args.retrieval_results < args.max_results:
+        raise SystemExit("--retrieval-results must be >= --max-results")
+    result = asyncio.run(
+        run_ablation(
+            queries,
+            search,
+            k=args.k,
+            max_results=args.max_results,
+            retrieval_results=args.retrieval_results,
+            quality_boost=args.quality_boost,
+            enhance_retrieval_query=args.enhance_retrieval_query,
+        )
+    )
     report = {
         "schema": "searchlight-ablation/1",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -185,6 +226,9 @@ def main() -> None:
         "split": args.split,
         "relevance_status": lock.get("relevance_status", "unknown"),
         "pipeline_order": ["deduplicate", "filter", "rerank", "boost"],
+        "retrieval_results": args.retrieval_results or args.max_results,
+        "quality_boost": args.quality_boost,
+        "enhance_retrieval_query": args.enhance_retrieval_query,
         **result,
     }
     encoded = json.dumps(report, ensure_ascii=False, indent=2)
