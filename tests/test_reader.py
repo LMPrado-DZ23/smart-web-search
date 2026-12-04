@@ -27,6 +27,19 @@ class TestFetcher:
         assert is_safe_public_url("http://localhost/admin") is False
         assert is_safe_public_url("https://example.com") is True
 
+    def test_adversarial_schemes_are_rejected(self):
+        for url in (
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,<b>x</b>",
+            "ftp://example.com/x",
+        ):
+            assert is_safe_public_url(url) is False
+
+    def test_userinfo_cannot_smuggle_a_metadata_address(self):
+        assert is_safe_public_url("https://example.com@169.254.169.254/") is False
+        assert is_safe_public_url("https://169.254.169.254@example.com/") is True
+
     def test_fetched_page_properties(self):
         page = FetchedPage(url="https://example.com", status_code=200, content_type="text/html", html="<p>hi</p>")
         assert page.is_success is True
@@ -171,14 +184,47 @@ class TestQualityReport:
 
 class TestSSLRetry:
     @pytest.mark.asyncio
-    async def test_fetch_ssl_fallback_on_verification_error(self):
-        """Should retry with verify=False on SSLCertVerificationError."""
+    async def test_fetch_refuses_insecure_fallback_by_default(self, monkeypatch):
+        """An SSL failure must surface unless the operator opts into insecure TLS."""
         import ssl
         from unittest.mock import patch
 
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.delenv("SEARCHLIGHT_ALLOW_INSECURE_TLS", raising=False)
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        verifies = []
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            verifies.append(verify)
+            raise ssl.SSLCertVerificationError(0, "certificate verify failed")
+
+        with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
+            from searchlight.reader.fetcher import fetch_page
+
+            with pytest.raises(ssl.SSLCertVerificationError):
+                await fetch_page("https://example.com")
+
+        assert len(verifies) == 1
+        assert verifies[0] is not False
+
+    @pytest.mark.asyncio
+    async def test_fetch_insecure_fallback_when_opted_in(self, monkeypatch):
+        """The explicit opt-in retries without verification and marks the page."""
+        import ssl
+        from unittest.mock import patch
+
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setenv("SEARCHLIGHT_ALLOW_INSECURE_TLS", "true")
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
         call_count = 0
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             nonlocal call_count
             call_count += 1
             if call_count == 1 and verify is not False:
@@ -192,23 +238,223 @@ class TestSSLRetry:
         with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
             from searchlight.reader.fetcher import fetch_page
             result = await fetch_page("https://example.com")
-            assert result.status_code == 200
-            assert call_count == 2
+
+        assert result.status_code == 200
+        assert result.tls_verified is False
+        assert call_count == 2
 
     @pytest.mark.asyncio
-    async def test_fetch_no_retry_on_non_ssl_error(self):
+    async def test_fetch_no_retry_on_non_ssl_error(self, monkeypatch):
         """Should NOT retry on non-SSL connection errors."""
         from unittest.mock import patch
 
         import httpx
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             raise httpx.ConnectError("DNS resolution failed")
 
         with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
             from searchlight.reader.fetcher import fetch_page
             with pytest.raises(httpx.ConnectError):
                 await fetch_page("https://nonexistent.example.com")
+
+
+class TestSsrfAndRedirects:
+    """SSRF validation must cover both the initial host and every redirect hop."""
+
+    @staticmethod
+    def _page(url: str, status: int = 200, location: str = ""):
+        from searchlight.reader.fetcher import FetchedPage
+
+        return FetchedPage(
+            url=url,
+            status_code=status,
+            content_type="text/html",
+            html="<html>ok</html>",
+            elapsed_ms=1,
+            location=location,
+        )
+
+    def test_ipv4_mapped_ipv6_private_address_is_blocked(self):
+        from searchlight.reader.fetcher import _is_blocked_address
+
+        assert _is_blocked_address("::ffff:127.0.0.1") is True
+        assert _is_blocked_address("93.184.216.34") is False
+
+    @pytest.mark.asyncio
+    async def test_hostname_resolving_to_private_address_is_rejected(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("10.1.2.3",)
+        )
+
+        async def forbidden(*args, **kwargs):
+            raise AssertionError("network fetch must not run for a blocked host")
+
+        monkeypatch.setattr(module, "_do_fetch", forbidden)
+
+        with pytest.raises(ValueError, match="non-public address"):
+            await module.fetch_page("https://looks-public.example")
+
+    @pytest.mark.asyncio
+    async def test_hostname_with_public_address_is_fetched(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page("https://public.example")
+
+        assert page.status_code == 200
+
+    def test_pinned_request_builds_ip_url_with_host_and_sni(self):
+        from searchlight.reader.fetcher import _pinned_request
+
+        target, host_header, sni = _pinned_request("https://example.com/a?b=1", "93.184.216.34")
+        assert target == "https://93.184.216.34/a?b=1"
+        assert host_header == "example.com"
+        assert sni == "example.com"
+
+        target6, host6, _ = _pinned_request("https://example.com:8443/a", "2606:4700::1")
+        assert target6 == "https://[2606:4700::1]:8443/a"
+        assert host6 == "example.com:8443"
+
+    @pytest.mark.asyncio
+    async def test_hostname_fetch_pins_validated_address(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        seen: dict[str, object] = {}
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            seen.update(kwargs)
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page("https://public.example")
+
+        assert seen.get("pin") == "93.184.216.34"
+        assert page.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_proxy_fetch_does_not_pin(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        seen: dict[str, object] = {}
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            seen.update(kwargs)
+            seen["proxy"] = proxy
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page(
+            "https://public.example", proxy="socks5://127.0.0.1:9050"
+        )
+
+        assert seen.get("pin") is None
+        assert seen.get("proxy") == "socks5://127.0.0.1:9050"
+        assert page.resolved_ip == ""
+
+    @pytest.mark.asyncio
+    async def test_redirect_to_private_address_is_rejected(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        calls: list[str] = []
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            calls.append(url)
+            return self._page(url, status=302, location="http://169.254.169.254/latest/meta-data/")
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+
+        with pytest.raises(ValueError, match="non-public"):
+            await module.fetch_page("https://public.example")
+
+        assert calls == ["https://public.example"]
+
+    @pytest.mark.asyncio
+    async def test_redirect_to_non_http_scheme_is_rejected(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            return self._page(url, status=302, location="file:///etc/passwd")
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+
+        with pytest.raises(ValueError, match="non-public"):
+            await module.fetch_page("https://public.example")
+
+    @pytest.mark.asyncio
+    async def test_redirect_to_public_host_is_followed_and_revalidated(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        resolved: list[str] = []
+
+        def resolver(host, port=None):
+            resolved.append(host)
+            return ("93.184.216.34",)
+
+        monkeypatch.setattr(module, "resolve_host_addresses", resolver)
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            if url == "https://public.example":
+                return self._page(url, status=301, location="/next")
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page("https://public.example")
+
+        assert page.status_code == 200
+        assert page.url == "https://public.example/next"
+        assert resolved.count("public.example") == 2
+
+    @pytest.mark.asyncio
+    async def test_redirect_loop_is_capped(self, monkeypatch):
+        import httpx
+
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        count = 0
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            nonlocal count
+            count += 1
+            return self._page(url, status=302, location="/loop")
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+
+        with pytest.raises(httpx.TooManyRedirects):
+            await module.fetch_page("https://public.example")
+
+        assert count == module.MAX_REDIRECTS + 1
 
 
 class TestExtractPreview:

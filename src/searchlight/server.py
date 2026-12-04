@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import multiprocessing
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -13,18 +14,23 @@ from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP
 
-from searchlight.cache.sqlite import SearchCache
+from searchlight.access.config import build_access_config
+from searchlight.access.detector import detect
+from searchlight.access.metrics import access_metrics
+from searchlight.access.verdict import AccessBlockedError
+from searchlight.cache.sqlite import SearchCache, normalize_cache_url
 from searchlight.config import SearchlightConfig, load_config
-from searchlight.processing.filter import deduplicate, filter_results
-from searchlight.processing.ranking import rerank_results
+from searchlight.processing.evidence import extractive_answer
+from searchlight.processing.pipeline import postprocess
 from searchlight.processing.truncator import truncate_content, truncate_markdown
 from searchlight.reader.extractor import extract_content
 from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_onion_url, is_valid_url
 from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.native import NativeBackend
+from searchlight.search.providers import PROVIDER_ENV, ProviderBackend
+from searchlight.search.resilience import resilience_history, resilience_metrics
 from searchlight.security.sanitizer import sanitize_query
 from searchlight.sites_library import (
-    boost_results,
     enhance_query,
     generate_instructions,
     get_qsl_stats,
@@ -300,6 +306,7 @@ def _error_markdown(error: Exception, context: dict) -> str:
 async def _search_with_fallback(
     query: str,
     max_results: int = 10,
+    language: str | None = None,
     time_range: str | None = None,
     backend_override: str | None = None,
 ) -> tuple[list[SearchResult], str, int]:
@@ -310,9 +317,19 @@ async def _search_with_fallback(
     if backend_override:
         native = NativeBackend(preferred_backend=backend_override)
     if backend_override:
-        results = await native.search(query=query, max_results=max_results)
+        results = await native.search(
+            query=query,
+            max_results=max_results,
+            language=language,
+            time_range=time_range,
+        )
     else:
-        results = await native.federated_search(query=query, max_results=max_results)
+        results = await native.federated_search(
+            query=query,
+            max_results=max_results,
+            language=language,
+            time_range=time_range,
+        )
     elapsed = int((time.monotonic() - start) * 1000)
     return results, native.name, elapsed
 
@@ -338,7 +355,7 @@ async def web_search(
         max_results: Number of results (1-20, default 10).
         language: Language code (zh, en, ja, etc.).
         time_range: Filter by recency: "day", "week", "month", "year".
-        backend: Override backend for this search (auto/bing/bing_cn/baidu/yandex/brave/duckduckgo).
+        backend: Override backend for this search (auto/bing/bing_cn/baidu/yandex/brave/duckduckgo/google_cse/searxng).
     """
     try:
         # Sanitize query
@@ -379,6 +396,7 @@ async def web_search(
         results, backend_name, elapsed_ms = await _search_with_fallback(
             query=query,
             max_results=max_results,
+            language=language,
             time_range=time_range,
             backend_override=backend,
         )
@@ -387,18 +405,13 @@ async def web_search(
         for r in results:
             r.source_type = _classify_source(r.url)
 
-        # Post-process: filter + deduplicate
-        results = deduplicate(results)
-        results = filter_results(results)
-        results = rerank_results(original_query, results, limit=max_results)
-
-        # Quality Site Library: boost results from quality domains
-        if matched_categories:
-            results = boost_results(results, matched_categories)
-
-        # Re-rank after dedup/filter/boost
-        for i, r in enumerate(results):
-            r.rank = i + 1
+        # Post-process through the single shared pipeline
+        results = postprocess(
+            original_query,
+            results,
+            limit=max_results,
+            matched_categories=matched_categories,
+        )
 
         md = _results_to_markdown(query, results, elapsed_ms, backend_name, cache_status="MISS")
         _stats.record(backend_name, elapsed_ms)
@@ -439,21 +452,31 @@ async def web_search(
 async def web_search_structured(
     query: str,
     max_results: int = 10,
+    language: str | None = None,
+    time_range: str | None = None,
     backend: str | None = None,
 ) -> str:
     """Search and return a stable JSON envelope for downstream agents."""
     clean_query, _ = sanitize_query(query)
+    search_query, matched_categories = enhance_query(clean_query)
     max_results = max(1, min(max_results, 20))
     started = time.monotonic()
     try:
         results, backend_name, _ = await _search_with_fallback(
-            query=clean_query,
+            query=search_query,
             max_results=max_results,
+            language=language,
+            time_range=time_range,
             backend_override=backend,
         )
         for result in results:
             result.source_type = _classify_source(result.url)
-        results = rerank_results(clean_query, filter_results(deduplicate(results)), limit=max_results)
+        results = postprocess(
+            clean_query,
+            results,
+            limit=max_results,
+            matched_categories=matched_categories,
+        )
         elapsed_ms = int((time.monotonic() - started) * 1000)
         return _results_to_structured(clean_query, results, elapsed_ms, backend_name)
     except SearchError as exc:
@@ -485,8 +508,14 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
 
     # Check cache
     cache = _get_cache()
-    cache_key = SearchCache._make_key("read", url=url, max_length=max_length)
+    cache_key = SearchCache._make_key(
+        "read", url=normalize_cache_url(url), max_length=max_length, mode=mode
+    )
     cached = await cache.get(cache_key, "read")
+    if cached:
+        cached_verdict = detect(cached.get("text", ""), 200, url)
+        if cached_verdict.blocked:
+            cached = None
     if cached:
         _stats.record("cache", 0, cache_hit=True)
         return _read_to_markdown(cached, max_length, cache_status="HIT")
@@ -499,11 +528,23 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
             proxy=cfg.tor_proxy or None,
             allow_onion=cfg.onion_enabled,
         )
+    except AccessBlockedError as e:
+        return (
+            f"## Access blocked\n\n{e}\n\n"
+            "Strict access mode rejected the response before extraction."
+        )
     except Exception as e:
         return f"## Error\n\nFailed to fetch {url}: {e}"
 
     if not page.is_success:
         return f"## Error\n\nHTTP {page.status_code} for {url}"
+    if page.blocked and page.access:
+        return (
+            f"## Access blocked\n\n"
+            f"> URL: {url} | access_kind: {page.access.kind.value} | access_tier: T0\n\n"
+            f"Access control detected; the page was not passed to the extractor. "
+            f"Reason: {page.access_reason or page.access.kind.value}."
+        )
 
     try:
         extracted = await _extract_content_with_timeout(page.html, url, _get_config().timeout_seconds)
@@ -517,7 +558,7 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
                 if is_onion_url(url):
                     return f"## Error\n\nCould not extract content from onion URL {url}."
                 jina_page = await fetch_via_jina(url)
-                if jina_page.is_success and jina_page.html and len(jina_page.html.strip()) > 50:
+                if jina_page.is_success and not jina_page.blocked and jina_page.html and len(jina_page.html.strip()) > 50:
                     return (
                         f"## {extracted.title or 'Page Content'}\n\n"
                         f"> URL: {page.url} | Method: jina-proxy | cache:MISS\n\n"
@@ -573,11 +614,123 @@ async def web_read(url: str, max_length: int = 10000, mode: str = "full") -> str
 
 
 @mcp.tool()
+async def access_diagnostics(probe: bool = False) -> str:
+    """Return sanitized access-tier configuration and observed classifications.
+
+    The default is local-only and performs no network request. ``probe`` is
+    accepted for API compatibility but is not used to contact third parties.
+    """
+    config = build_access_config()
+    tiers = [
+        {"tier": "T0", "name": "detect", "configured": True, "available": True},
+        {"tier": "T1", "name": "authorized_proxy", "configured": bool(config.proxies), "available": bool(config.proxies)},
+        {"tier": "T2", "name": "conventional_browser", "configured": config.browser, "available": config.browser},
+        {"tier": "T3", "name": "official_api_or_rss", "configured": True, "available": True},
+        {"tier": "T4", "name": "authorized_equivalent_source", "configured": False, "available": False},
+        {"tier": "T5", "name": "consented_session", "configured": False, "available": False},
+        {"tier": "T6", "name": "human_handoff", "configured": True, "available": True},
+    ]
+    return json.dumps(
+        {
+            "probe_requested": probe,
+            "probe_performed": False,
+            "mode": config.mode,
+            "tiers": tiers,
+            "metrics": access_metrics.snapshot(),
+        },
+        ensure_ascii=False,
+    )
+
+
+@mcp.tool()
+async def search_metrics() -> str:
+    """Return sanitized metrics and persist an aggregate resilience snapshot."""
+    cfg = _get_config()
+    resilience_snapshot = resilience_metrics.snapshot()
+    if cfg.metrics_history_enabled:
+        await resilience_history.append(
+            cfg.metrics_history_path,
+            resilience_snapshot,
+            max_entries=cfg.metrics_history_max_entries,
+        )
+    return json.dumps(
+        {"access": access_metrics.snapshot(), "resilience": resilience_snapshot},
+        ensure_ascii=False,
+    )
+
+
+@mcp.tool()
+async def web_answer(
+    query: str,
+    max_sources: int = 3,
+    language: str | None = None,
+    time_range: str | None = None,
+) -> str:
+    """Answer a question with extractive evidence copied from fetched pages.
+
+    Use when a short, verifiable answer is enough. Returns sentences taken
+    verbatim from the sources with their URLs; if no passage matches, it says so
+    instead of guessing. Does not synthesize or paraphrase.
+
+    Args:
+        query: Search question.
+        max_sources: Number of pages to search and read (1-5).
+        language: Language code passed to search providers.
+        time_range: Public recency filter: day, week, month, or year.
+    """
+    if max_sources < 1 or max_sources > 5:
+        return "## Error\n\nmax_sources must be between 1 and 5."
+    clean_query, _was_truncated = sanitize_query(query)
+    search_query, matched_categories = enhance_query(clean_query)
+    try:
+        results, _backend_name, _elapsed_ms = await _search_with_fallback(
+            query=search_query,
+            max_results=max_sources,
+            language=language,
+            time_range=time_range,
+        )
+    except SearchError as exc:
+        return _error_markdown(exc, {"query": query[:50]})
+    except Exception as exc:
+        return _error_markdown(exc, {"query": query[:50]})
+
+    results = postprocess(
+        clean_query,
+        results,
+        limit=max_sources,
+        matched_categories=matched_categories,
+    )
+    documents: list[tuple[str, str]] = []
+    for result in results:
+        try:
+            content = await web_read(result.url, max_length=8000, mode="full")
+        except Exception as exc:
+            logger.debug("web_answer read failed for %s: %s", result.url, exc)
+            continue
+        if content.startswith(("## Error", "## No Results")):
+            continue
+        documents.append((result.url, content))
+
+    answer = extractive_answer(clean_query, documents)
+    lines = [f'## Answer: "{query}"', ""]
+    if answer["answer"]:
+        lines.append(answer["answer"])
+        lines.append("")
+        lines.append("### Evidence")
+        for index, citation in enumerate(answer["citations"], start=1):
+            lines.append(f'{index}. {citation["url"]} (chars {citation["start"]}–{citation["end"]})')
+    else:
+        lines.append("_No supporting passage found in the fetched sources._")
+    return "\n".join(lines)
+
+
+@mcp.tool()
 async def web_search_and_read(
     query: str,
     max_results: int = 5,
     max_read: int = 2,
     max_length: int = 10000,
+    language: str | None = None,
     time_range: str | None = None,
     backend: str | None = None,
 ) -> str:
@@ -594,10 +747,13 @@ async def web_search_and_read(
         max_results: Maximum search results (default 5).
         max_read: Number of pages to read (default 2, auto-extends on failure).
         max_length: Maximum characters per page (default 10000).
+        language: Language code passed to search providers (pt-BR, en, zh, etc.).
         time_range: Filter by recency: "day", "week", "month", "year".
         backend: Override backend for this search.
     """
     max_read = min(max_read, max_results)
+    original_query = query
+    query, matched_categories = enhance_query(query)
 
     # Ensure reachability probe has run
     native = _get_native_backend()
@@ -610,6 +766,7 @@ async def web_search_and_read(
         results, backend_name, search_ms = await _search_with_fallback(
             query=query,
             max_results=max_results,
+            language=language,
             time_range=time_range,
             backend_override=backend,
         )
@@ -623,11 +780,15 @@ async def web_search_and_read(
     if not results:
         return f'## No Results\n\nNo results found for "{query}".'
 
-    # Classify + dedup
+    # Classify + shared post-processing using the same quality policy as web_search
     for r in results:
         r.source_type = _classify_source(r.url)
-    results = deduplicate(results)
-    results = rerank_results(query, results, limit=max_results)
+    results = postprocess(
+        original_query,
+        results,
+        limit=max_results,
+        matched_categories=matched_categories,
+    )
 
     # Step 2: Read pages — auto-extend on failure (R4)
     semaphore = asyncio.Semaphore(3)
@@ -668,7 +829,7 @@ async def web_search_and_read(
             successful_reads.append((url, content, method, quality, title))
 
     # Build output
-    lines = [f'## "{query}" — {len(results)} results via {backend_name} ({search_ms}ms)\n']
+    lines = [f'## "{original_query}" — {len(results)} results via {backend_name} ({search_ms}ms)\n']
 
     total_chars = 0
     page_num = 0
@@ -767,6 +928,54 @@ async def deep_research(
 
 
 @mcp.tool()
+async def onion_search(query: str, max_results: int = 10, language: str | None = None) -> str:
+    """Search public onion indexes through an operator-configured SearXNG instance.
+
+    This requires the existing Tor/onion opt-in and never searches private
+    services or bypasses access controls.
+    """
+    cfg = _get_config()
+    if not cfg.onion_enabled or not cfg.tor_proxy:
+        return "## Error\n\nOnion search is disabled. Configure SEARCHLIGHT_ONION_ENABLED, SEARCHLIGHT_TOR_PROXY, and SEARXNG_URL."
+    if not os.getenv("SEARXNG_URL"):
+        return "## Error\n\nOnion search requires an operator-configured SEARXNG_URL with public onion indexes enabled."
+    query, _ = sanitize_query(query)
+    if not query:
+        return "## Error\n\nA non-empty onion search query is required."
+    max_results = max(1, min(max_results, 20))
+    native = NativeBackend(preferred_backend="searxng")
+    try:
+        results = await native.search_onion(query, max_results=max_results, language=language)
+    except Exception as exc:
+        return f"## Onion Search Error\n\n{type(exc).__name__}: public SearXNG onion index unavailable."
+    return _results_to_markdown(query, results, 0, "native:searxng:onions")
+
+
+@mcp.tool()
+async def licensed_provider_status() -> str:
+    """Report licensed-provider readiness without exposing keys or endpoints."""
+    allowlist = {
+        item.strip().lower()
+        for item in os.getenv("SEARCHLIGHT_LICENSED_PROVIDERS", "").split(",")
+        if item.strip()
+    }
+    providers = [
+        {
+            "provider": provider,
+            "configured": ProviderBackend.configured(provider),
+            "enabled_for_auto": provider in allowlist and ProviderBackend.configured(provider),
+            "credential_variable": credential_variable,
+        }
+        for provider, credential_variable in sorted(PROVIDER_ENV.items())
+    ]
+    return json.dumps(
+        {"allowlist": sorted(allowlist), "providers": providers},
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+
+
+@mcp.tool()
 async def search_config(action: str, backend: str | None = None) -> str:
     """View and manage search configuration, cache, and backend status.
 
@@ -788,11 +997,11 @@ async def search_config(action: str, backend: str | None = None) -> str:
         # Show reachability status
         reachability = native._reachability_cache
         if reachability is None:
-            engine_status = ", ".join(f"{e}(unchecked)" for e in NativeBackend._ENGINE_ENDPOINTS)
+            engine_status = ", ".join(f"{e}(unchecked)" for e in native._engine_endpoints())
         else:
             engine_status = ", ".join(
                 f"{e}({'ok' if reachability.get(e, False) else 'unreachable'})"
-                for e in NativeBackend._ENGINE_ENDPOINTS
+                for e in native._engine_endpoints()
             )
         qsl_stats = get_qsl_stats()
         return (

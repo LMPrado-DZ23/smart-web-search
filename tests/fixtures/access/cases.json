@@ -1,0 +1,42 @@
+{
+  "positive": [
+    {"kind": "recaptcha", "status": 403, "html": "<div class='g-recaptcha'></div>"},
+    {"kind": "hcaptcha", "status": 403, "html": "<div class='h-captcha'></div>"},
+    {"kind": "turnstile", "status": 403, "html": "<div class='cf-turnstile'></div>"},
+    {"kind": "cloudflare", "status": 403, "html": "Just a Moment... cloudflare ray id"},
+    {"kind": "arkose", "status": 403, "html": "<div class='arkose'></div>"},
+    {"kind": "altcha", "status": 403, "html": "<altcha-widget></altcha-widget>"},
+    {"kind": "datadome", "status": 403, "html": "DataDome verification"},
+    {"kind": "perimeterx", "status": 403, "html": "px-captcha perimeterx"},
+    {"kind": "aws_waf", "status": 403, "html": "AWS WAF challenge awswaf"},
+    {"kind": "baidu_wappass", "status": 403, "html": "wappass verification"},
+    {"kind": "ddg_anomaly", "status": 403, "html": "Unusual traffic from your computer network"},
+    {"kind": "rate_limit", "status": 429, "html": "Too many requests"},
+    {"kind": "paywall", "status": 200, "html": "Subscribe to continue reading"},
+    {"kind": "login_wall", "status": 200, "html": "Sign in to continue"},
+    {"kind": "geoblock", "status": 451, "html": "Unavailable in your region"},
+    {"kind": "js_required", "status": 200, "html": "JavaScript is required"}
+  ],
+  "negative": [
+    {"status": 200, "html": "This article mentions captcha as a security concept. "},
+    {"status": 200, "html": "A historical discussion of cloud computing and rate limits. "},
+    {"status": 200, "html": "The page explains HTTP 403 responses in general. "},
+    {"status": 200, "html": "Documentation for a login form implementation. "},
+    {"status": 200, "html": "An article about regional availability of software. "},
+    {"status": 200, "html": "A guide to JavaScript programming basics. "},
+    {"status": 200, "html": "A security paper describes challenge-response systems. "},
+    {"status": 200, "html": "The word paywall appears in this historical bibliography. "},
+    {"status": 200, "html": "A tutorial includes the phrase sign in in an example. "},
+    {"status": 200, "html": "Cloud services and edge networks are compared here. "},
+    {"status": 200, "html": "The document mentions AWS WAF as a product name. "},
+    {"status": 200, "html": "A programming exercise uses a placeholder sitekey variable. "},
+    {"status": 200, "html": "A long-form article about network troubleshooting. "},
+    {"status": 200, "html": "A report discusses unusual traffic patterns in cities. "},
+    {"status": 200, "html": "A book review contains the words subscribe and continue. "},
+    {"status": 200, "html": "An API reference includes rate limit headers as examples. "},
+    {"status": 200, "html": "A page about geography compares countries and regions. "},
+    {"status": 200, "html": "A front-end guide explains widgets without requiring them. "},
+    {"status": 200, "html": "A legal article describes access policies in general. "},
+    {"status": 200, "html": "A technical manual lists error codes but is valid content. "}
+  ]
+}

@@ -362,6 +362,62 @@ class SerpApiAdapter(HttpAdapter):
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 
 
+class GoogleCustomSearchAdapter(HttpAdapter):
+    """Official Google Programmable Search / Custom Search JSON adapter."""
+
+    name = "google-custom-search"
+    env_key = "GOOGLE_CSE_API_KEY"
+    endpoint_env = "GOOGLE_CSE_SEARCH_ENDPOINT"
+    cx_env = "GOOGLE_CSE_CX"
+    default_endpoint = "https://www.googleapis.com/customsearch/v1"
+
+    def configured(self) -> bool:
+        return bool(os.getenv(self.env_key) and os.getenv(self.cx_env))
+
+    def ready(self) -> bool:
+        return self.configured()
+
+    def missing_response(self) -> ProviderResponse:
+        return ProviderResponse(
+            self.name,
+            "not_configured",
+            [],
+            error=f"set {self.env_key} and {self.cx_env}",
+        )
+
+    async def search(self, query: str, max_results: int) -> ProviderResponse:
+        if not self.ready():
+            return self.missing_response()
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(
+                    self.endpoint(self.default_endpoint),
+                    params={
+                        "key": os.environ[self.env_key],
+                        "cx": os.environ[self.cx_env],
+                        "q": query,
+                        "num": min(max_results, 10),
+                    },
+                )
+                response.raise_for_status()
+                data = response.json().get("items", [])[:max_results]
+            results = [
+                SearchResult(
+                    item.get("title", ""),
+                    item.get("link", ""),
+                    item.get("snippet", ""),
+                    self.name,
+                    index + 1,
+                )
+                for index, item in enumerate(data)
+                if isinstance(item, dict) and item.get("link")
+            ]
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results), len(results))
+        except Exception as exc:
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+
+
 class ParallelAdapter(HttpAdapter):
     name, env_key = "parallel", "PARALLEL_API_KEY"
     endpoint_env = "PARALLEL_SEARCH_ENDPOINT"
@@ -691,6 +747,7 @@ def adapters() -> list[ProviderAdapter]:
         PerplexityAdapter(),
         SerperAdapter(),
         SerpApiAdapter(),
+        GoogleCustomSearchAdapter(),
         JinaAdapter(),
         LinkupAdapter(),
         JiroAdapter(),

@@ -2,14 +2,16 @@
 
 Free, open-source web search MCP server for AI coding tools.
 
-Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and any MCP-compatible AI tool. Zero API keys required — install, add one line to your MCP config, and start searching.
+[![Reproducible benchmark](https://github.com/LMPrado-DZ23/smart-web-search/actions/workflows/benchmark.yml/badge.svg?branch=feat%2Fsearchlight-next)](https://github.com/LMPrado-DZ23/smart-web-search/actions/workflows/benchmark.yml?query=branch%3Afeat%2Fsearchlight-next)
+
+Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and any MCP-compatible AI tool. Native search works without API keys — install, add one line to your MCP config, and start searching.
 
 ## Features
 
-- **Zero cost** — Free search via native HTTP scraping (Bing, Baidu, Yandex, Brave, DuckDuckGo)
-- **Zero config** — Works out of the box with `auto` backend and language-aware routing
-- **7 search engines** with automatic failover and reachability probing
-- **7 MCP tools** — web search, structured search, page reading, deep research, onion reading, combined research, and configuration
+- **Zero key required for native search** — Free public engines include Bing, Baidu, Yandex, Brave and DuckDuckGo
+- **Optional global federation** — Google CSE, operator-configured SearXNG and 17 licensed provider adapters
+- **Automatic failover** — Reachability probing, bounded concurrency, timeouts, pacing and circuit breakers
+- **9 MCP tools** — web search, structured search, page reading, deep research, onion search, onion reading, combined research, provider readiness, and configuration
 - **Quality Site Library** — Auto-enhances queries with authoritative sources (Anthropic, OpenAI, MCP docs, LangChain, etc.)
 - **Smart content extraction** — trafilatura → readability → BeautifulSoup fallback chain with quality scoring
 - **JS page rendering** — Automatic Jina AI proxy fallback for JavaScript-rendered pages
@@ -222,6 +224,10 @@ Returns the federated search as JSON with stable fields for downstream agents:
 and provider errors. Use it when an application needs structured data instead of
 Markdown.
 
+It uses the same query enhancement, quality-site categories, language and
+recency controls as `web_search`; the JSON envelope keeps the original query
+while the provider receives the expanded search query.
+
 ### web_read
 
 Read and extract clean Markdown content from a web page.
@@ -307,17 +313,53 @@ All backends use direct HTTP scraping — **no API keys needed**.
 | yandex | Yandex Search | English |
 | brave | Brave Search | English |
 | duckduckgo | DuckDuckGo | English |
+| google_cse | Google Programmable Search / Custom Search JSON API (optional official API) | Global, based on configured Programmable Search Engine |
+| searxng | Operator-configured SearXNG JSON API (optional) | Global, based on the configured instance |
 
 The `auto` backend detects language, queries reachable engines concurrently, and
 fuses results with Reciprocal Rank Fusion before local relevance reranking. Engines
 are probed for reachability; rate limiting and circuit breakers isolate providers
 that return timeouts or `429` responses.
 
+Google CSE is disabled unless both `GOOGLE_CSE_API_KEY` and `GOOGLE_CSE_CX` are
+present. When configured, `auto` tries it first for non-Chinese queries; you can
+select it explicitly with `SEARCHLIGHT_BACKEND=google_cse` or
+`search_config(action="set_backend", backend="google_cse")`. It uses only the
+official Google Custom Search JSON API and is subject to that API's quota and
+Programmable Search Engine scope.
+
+SearXNG is disabled unless `SEARXNG_URL` is configured. The runtime uses only
+the instance's public `/search?format=json` contract, accepts local self-hosted
+instances such as `http://localhost:8080`, rejects embedded credentials, and
+never treats a third-party endpoint as an unlimited or license-free source.
+Select it explicitly with `SEARCHLIGHT_BACKEND=searxng` or include it in
+`auto` by setting `SEARXNG_URL`.
+
+Licensed API providers are also available as opt-in runtime backends:
+`tavily`, `exa`, `serper`, `serpapi`, `brave_api`, `jina`, `linkup`, `kagi`, `firecrawl`,
+and `perplexity`. They read only their documented environment keys. To include
+configured providers in `auto`, explicitly set, for example,
+`SEARCHLIGHT_LICENSED_PROVIDERS=tavily,exa,serper,serpapi,brave_api,jina,linkup,kagi,firecrawl,perplexity`;
+a key by itself never enables billable traffic. An explicit backend selection
+can be used for one provider, subject to its key being present.
+
+The endpoint-configured adapters (`langsearch`, `tinyfish`, `keenable`,
+`open-websearch`, `agent-search`, and `jiro`) require both their API key and a
+provider-specific `*_SEARCH_ENDPOINT`; no undocumented default URL is guessed.
+
+`onion_search` is separate from ordinary web search. It requires the existing
+Tor/onion opt-in, `SEARXNG_URL`, and a SearXNG instance whose public `onions`
+category is configured. It searches only the configured public index; it does
+not crawl arbitrary onion hosts or bypass authentication, paywalls, CAPTCHAs,
+or other access controls.
+
 ## Quality Site Library
 
 Searchlight includes a built-in Quality Site Library that enhances search results for AI/developer topics:
 
-- **Query Enhancement** — Automatically adds authoritative keywords when searching for LLM, MCP, agent, Python topics
+- **Query Enhancement** — Automatically adds authoritative keywords for LLM, MCP, agent, Python and known documentation ecosystems; narrowly adds `site:<official-domain>` for unambiguous public documentation queries
+- **Multilingual routing** — `language` is propagated to native provider `Accept-Language` headers for `web_search`, `web_search_structured` and `web_search_and_read`
+- **Recency filters** — `time_range` is propagated by all three search tools to provider-native public filters where supported (Google CSE `dateRestrict`, DuckDuckGo `df`, Brave `time`)
 - **Result Boosting** — Moves results from quality domains (official docs, research papers) higher in rankings
 - **Auto-Learning** — Tracks websites you read and automatically adds high-quality ones to the library
 
@@ -352,14 +394,53 @@ Quality scores measure: text density, structure quality, noise-free, completenes
 
 Set via MCP config `env` field or shell environment:
 
+Use [.env.example](.env.example) as the variable-name checklist. It contains no
+credentials and is not loaded automatically by Searchlight; inject the values
+through your process manager, MCP client, CI secret store, or a local dotenv
+loader that is excluded from version control.
+
 ```bash
 SEARCHLIGHT_BACKEND=auto           # Default backend
 SEARCHLIGHT_CACHE_TTL=24           # Cache TTL in hours
 SEARCHLIGHT_CACHE_MAX_SIZE=100     # Max cache size in MB
 SEARCHLIGHT_MAX_CONTENT=10000      # Max content length in chars
 SEARCHLIGHT_TIMEOUT=15             # HTTP timeout in seconds
+SEARCHLIGHT_ALLOW_INSECURE_TLS=false  # Opt-in to unverified TLS on certificate failure
 SEARCHLIGHT_VERBOSE=true           # Enable debug logging
 ```
+
+### Enabling optional providers safely
+
+An API key alone does not enable billable traffic. Add only the providers you
+intend to use to the explicit allowlist, for example:
+
+```bash
+SEARCHLIGHT_LICENSED_PROVIDERS=tavily,exa,brave_api
+```
+
+Check the sanitized runtime view with the MCP tool `licensed_provider_status`;
+it reports configuration and allowlist state, never credential values. For
+deployment-specific adapters, set the corresponding `*_SEARCH_ENDPOINT` in
+addition to the API key. Do not copy secrets into this README, `.env.example`,
+logs, benchmark artifacts, or the repository.
+
+### Enabling self-hosted SearXNG
+
+Set the operator-controlled endpoint to include it in automatic federation:
+
+```bash
+SEARXNG_URL=http://127.0.0.1:8080
+```
+
+The endpoint must expose the public SearXNG JSON search contract. The CI fixture
+is defined in `.github/searxng-ci-settings.yml`; production deployments should
+use their own secret key and instance policy. SearXNG does not make underlying
+engines unlimited or exempt from their terms and rate limits.
+
+TLS certificates are verified by default. When a certificate fails, `web_read`
+returns an error rather than silently downloading unverified content. Setting
+`SEARCHLIGHT_ALLOW_INSECURE_TLS=true` enables the fallback explicitly, and the
+fetch result is marked with `tls_verified=false` so callers can see the downgrade.
 
 ### Optional Tor / onion support
 
@@ -425,6 +506,25 @@ python -m build
 twine upload dist/*
 ```
 
+## Docker
+
+Build and run the MCP server over stdio:
+
+```bash
+docker build -t searchlight-mcp .
+docker run -i --rm searchlight-mcp
+```
+
+The image runs as a non-root user and does not contain API keys. Pass authorized
+provider credentials at runtime with `-e`, never in the Dockerfile or image layers.
+
+## SBOM
+
+The credential-free CI job generates a deterministic CycloneDX 1.5 inventory of
+the installed Python environment with `scripts/generate_sbom.py` and publishes
+`searchlight-sbom.json` alongside the benchmark artifacts. The generator does
+not include environment values, URLs, queries, or credentials.
+
 ## Development
 
 ```bash
@@ -470,6 +570,8 @@ $env:SEARXNG_URL = "https://your-instance.example"
 $env:KAGI_API_KEY = "..."
 $env:PERPLEXITY_API_KEY = "..."
 $env:SERPER_API_KEY = "..."
+$env:GOOGLE_CSE_API_KEY = "..."
+$env:GOOGLE_CSE_CX = "..."
 python benchmarks/benchmark_compare.py --output benchmark-report-comparison.json
 ```
 
@@ -486,6 +588,26 @@ same query set, K, timeout, region, freshness policy and rate-limit budget, with
 at least three repeats plus explicit plan and cost metadata.
 The raw report is evidence; conclusions must include the commit, dataset hash,
 provider configuration, timestamp and any missing adapters.
+
+#### Locked V6 dataset and rubric
+
+The V6 benchmark uses a frozen 150-query dataset across seven categories
+(`benchmarks/datasets/v6/queries.json`), with sha256 and counts recorded in
+`benchmarks/datasets/v6/dataset.lock.json`. The harness verifies the lock and
+aborts when the dataset drifts, so a published comparison always points at
+exactly these queries. The rubric (0–3, fixed-denominator precision@K,
+tuning/holdout split, kappa gate) is normative in `docs/benchmark-rubric.md`.
+
+```powershell
+$env:PYTHONPATH = "src"
+python benchmarks/benchmark_compare.py `
+  --queries benchmarks/datasets/v6/queries.json `
+  --max-results 5 --repeats 3 --output benchmark-report-v6.json
+```
+
+Relevance is **provisional** until two independent annotators reach Cohen's
+kappa ≥ 0.70; until then the ranking gate stays blocked and the numbers are
+diagnostic, not a superiority claim.
 
 Latest authorized full-dataset report (10 queries, K=5, 3 repeats):
 [`benchmark-report-external-tavily-exa-perplexity-2026-12-03-r3.json`](benchmark-report-external-tavily-exa-perplexity-2026-12-03-r3.json),
@@ -523,6 +645,16 @@ delay. Brave completed 30/30 HTTP calls, but returned zero normalized results;
 each empty Web Search response recorded the redacted fallback diagnostic
 `context_fallback_HTTP_400`.
 
+The V6 F0 baseline rerun of the full eleven-target matrix is public:
+[`benchmark-report-external-11-targets-2026-12-04.json`](benchmark-report-external-11-targets-2026-12-04.json),
+generated by [GitHub Actions run 47235859069](https://github.com/LMPrado-DZ23/smart-web-search/actions/runs/47235859069)
+on commit `21d4e75`. It repeats the same 10 queries, K=5 and 3 repeats with a 1-second
+delay. Of the 330 rows, 209 were successful and 121 were not: SearXNG returned 30 JSON
+errors, Open-WebSearch, Agent Search and Jiro stayed `not_configured` (90 rows), and
+Firecrawl had one rate-limited call. Brave answered 30/30 HTTP requests but still
+normalized zero results. `winner_claimable` remains `false`; the sanitized metric
+baseline is frozen in [`benchmark-baseline-v6.json`](benchmark-baseline-v6.json).
+
 #### Target matrix and proof status
 
 The requested comparison target contains the following services. “Adapter”
@@ -534,7 +666,7 @@ means the repository can issue a documented request and normalize the response;
 | Brave Search MCP | yes | no | 30/30 `ok`, but 0 normalized results; official Context fallback returned `HTTP_400` |
 | Tavily MCP | yes | yes | 30/30 `ok` in the claimable subset |
 | Exa MCP | yes | yes | 30/30 `ok` in the claimable subset |
-| Firecrawl MCP | yes | no | 10/30 `ok`, 20 rate-limited even with 1-second pacing |
+| Firecrawl MCP | yes | no | 29/30 `ok` and 1 rate-limited in the F0 rerun (429 retry active); 10/30 in the earlier diagnostic |
 | SearXNG MCP | yes | no | 30 JSON parsing failures; configured URL did not return SearXNG JSON |
 | Open-WebSearch | experimental | no | 30/30 `not_configured`; product/domain contract unresolved |
 | Agent Search MCP | experimental | no | 30/30 `not_configured`; product/domain contract unresolved |
@@ -580,6 +712,8 @@ portais oficiais e planos autorizados:
 | Busca premium e privacidade | [Kagi API](https://help.kagi.com/kagi/api/api.html) | `KAGI_API_KEY` |
 | Respostas de pesquisa com citações | [Perplexity API](https://docs.perplexity.ai/api-reference/chat-completions) | `PERPLEXITY_API_KEY` |
 | SERP estruturada | [Serper API](https://serper.dev/) | `SERPER_API_KEY` |
+| SERP estruturada | [SerpApi](https://serpapi.com/) | `SERPAPI_API_KEY` |
+| Busca Google Programmable Search | [Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) | `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX` |
 | Busca com texto completo dentro de cota gratuita | [LangSearch](https://langsearch.com/pricing) | `LANGSEARCH_API_KEY` + endpoint |
 | Busca/fetch para agentes dentro da cota gratuita | [TinyFish](https://www.tinyfish.chat/pricing) | `TINYFISH_API_KEY` + endpoint |
 | Índice web para agentes com cota inicial | [Keenable](https://keenable.ai/) | `KEENABLE_API_KEY` + endpoint |

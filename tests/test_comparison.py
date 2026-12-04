@@ -9,6 +9,7 @@ from benchmarks.comparison import (
     BenchmarkQuery,
     BraveAdapter,
     FirecrawlAdapter,
+    GoogleCustomSearchAdapter,
     JinaAdapter,
     KagiAdapter,
     LinkupAdapter,
@@ -62,6 +63,8 @@ def test_provider_matrix_includes_verified_free_and_paid_candidates(monkeypatch)
     monkeypatch.delenv("SEARCHLIGHT_BENCHMARK_PROVIDERS", raising=False)
     names = {adapter.name for adapter in adapters()}
     assert {"searchlight", "parallel", "langsearch", "tinyfish", "keenable"} <= names
+    assert {"serpapi", "jina", "linkup"} <= names
+    assert "google-custom-search" in names
     assert "duckduckgo-instant-answer" in names
 
 
@@ -314,6 +317,45 @@ async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_official_google_custom_search_response_shape(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"items": [{"title": "G", "link": "https://developers.google.com", "snippet": "snippet"}]}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, **kwargs):
+            assert url == "https://www.googleapis.com/customsearch/v1"
+            assert kwargs["params"]["cx"] == "test-cx"
+            assert kwargs["params"]["num"] == 1
+            return FakeResponse()
+
+    monkeypatch.setenv("GOOGLE_CSE_API_KEY", "test-google")
+    monkeypatch.setenv("GOOGLE_CSE_CX", "test-cx")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    google = await GoogleCustomSearchAdapter().search("query", 1)
+    assert google.status == "ok"
+    assert google.results[0].url == "https://developers.google.com"
+
+
+def test_google_custom_search_requires_key_and_cx(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CSE_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_CSE_CX", raising=False)
+    adapter = GoogleCustomSearchAdapter()
+    assert adapter.configured() is False
+
+
+@pytest.mark.asyncio
 async def test_endpoint_without_required_key_is_blocked_by_auth(monkeypatch):
     monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
     monkeypatch.setenv("BRAVE_SEARCH_ENDPOINT", "https://authorized.example/search")
@@ -415,6 +457,7 @@ async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
     queries = [BenchmarkQuery("q", "en", "query", ("docs.python.org",))]
     report = await run_comparison(queries, 2)
     assert report["winner_claimable"] is False
+    assert report["winner_blockers"] == ["one: incomplete_cost_metadata", "one: missing_plan_metadata", "two: incomplete_cost_metadata", "two: missing_plan_metadata"]
 
     monkeypatch.setenv("BENCHMARK_COST_ONE_USD_PER_QUERY", "0.01")
     monkeypatch.setenv("BENCHMARK_COST_TWO_USD_PER_QUERY", "0.02")
@@ -422,4 +465,5 @@ async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
     monkeypatch.setenv("BENCHMARK_PLAN_TWO", "test-plan-two")
     report = await run_comparison(queries, 2, repeats=3)
     assert report["winner_claimable"] is True
+    assert report["winner_blockers"] == []
     assert {item["provider"] for item in report["winner_candidates"]} == {"one", "two"}

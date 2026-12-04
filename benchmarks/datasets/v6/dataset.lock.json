@@ -1,0 +1,26 @@
+{
+  "schema": "searchlight-dataset-lock/1",
+  "version": "6.0.0",
+  "created": "2026-12-04",
+  "curator": "dsh",
+  "provenance": "curator-authored from official documentation and public reference pages; relevance domains are curator judgement, not yet validated by two independent annotators",
+  "relevance_status": "provisional",
+  "license": "CC0-1.0 for the query list; referenced pages keep their own licenses",
+  "dataset": "v6/queries.json",
+  "sha256": "932d63741377140bb470fc2ae11752494a35b893940a17b311f7104dd849906e",
+  "total": 150,
+  "categories": {
+    "doc_lookup": 40,
+    "web_general": 30,
+    "pt_br": 25,
+    "science": 20,
+    "news": 15,
+    "documents": 10,
+    "resilience": 10
+  },
+  "splits": {
+    "tuning": 90,
+    "holdout": 60
+  },
+  "immutability": "any dataset change must update this lock in the same commit"
+}

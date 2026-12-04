@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -172,6 +173,61 @@ def save_sites(data: dict) -> None:
     _cached_sites = data
 
 
+DOC_QUERY_TERMS = frozenset(
+    {
+        "api",
+        "config",
+        "configuration",
+        "doc",
+        "docs",
+        "documentation",
+        "guide",
+        "handbook",
+        "manual",
+        "reference",
+        "recommendation",
+        "rfc",
+        "spec",
+        "specification",
+        "tutorial",
+    }
+)
+
+# Narrow, unambiguous mappings used only for documentation/reference queries.
+# These are discovery hints, not access controls: the user's original query is
+# preserved and public search engines remain responsible for the result set.
+DOC_SITE_HINTS: tuple[tuple[str, str], ...] = (
+    ("python", "docs.python.org"),
+    ("fastapi", "fastapi.tiangolo.com"),
+    ("sqlalchemy", "docs.sqlalchemy.org"),
+    ("pydantic", "docs.pydantic.dev"),
+    ("httpx", "python-httpx.org"),
+    ("requests", "requests.readthedocs.io"),
+    ("numpy", "numpy.org"),
+    ("pandas", "pandas.pydata.org"),
+    ("rust", "doc.rust-lang.org"),
+    ("golang", "go.dev"),
+    ("go", "pkg.go.dev"),
+    ("typescript", "typescriptlang.org"),
+    ("react", "react.dev"),
+    ("node.js", "nodejs.org"),
+    ("nodejs", "nodejs.org"),
+    ("dockerfile", "docs.docker.com"),
+    ("docker", "docs.docker.com"),
+    ("kubernetes", "kubernetes.io"),
+    ("git", "git-scm.com"),
+    ("postgresql", "postgresql.org"),
+    ("sqlite", "sqlite.org"),
+    ("redis", "redis.io"),
+    ("openapi", "spec.openapis.org"),
+    ("json schema", "json-schema.org"),
+    ("rfc", "rfc-editor.org"),
+    ("wcag", "w3.org"),
+    ("nist", "nist.gov"),
+    ("gdpr", "eur-lex.europa.eu"),
+)
+
+
 def enhance_query(query: str) -> tuple[str, list[str]]:
     """Match query against categories and inject relevant keywords.
 
@@ -194,19 +250,42 @@ def enhance_query(query: str) -> tuple[str, list[str]]:
                     if kw and kw not in keywords_to_add and kw not in query_lower:
                         keywords_to_add.append(kw)
 
+    enhanced_parts = [query]
     if keywords_to_add:
-        enhanced = f"{query} {' '.join(keywords_to_add)}"
-        return enhanced, matched_categories
+        enhanced_parts.append(" ".join(keywords_to_add))
 
-    return query, matched_categories
+    query_tokens = set(re.findall(r"[\w\u00C0-\uFFFF]+", query_lower))
+    if query_tokens & DOC_QUERY_TERMS and "site:" not in query_lower:
+        for hint, domain in DOC_SITE_HINTS:
+            if re.search(rf"(?<!\w){re.escape(hint)}(?!\w)", query_lower):
+                enhanced_parts.append(f"site:{domain}")
+                break
+
+    return " ".join(enhanced_parts), matched_categories
 
 
 def _extract_domain(url: str) -> str:
-    """Extract domain from URL."""
+    """Extract the lowercased host from a URL, without port or leading ``www.``."""
     try:
-        return urlparse(url).netloc.replace("www.", "")
-    except Exception:
+        host = (urlparse(url).hostname or "").lower().rstrip(".")
+    except ValueError:
         return url
+    if not host:
+        return url
+    return host.removeprefix("www.")
+
+
+def _domain_matches(domain: str, hint: str) -> bool:
+    """Match a host by exact name or real subdomain — never by substring.
+
+    ``evil-anthropic.com`` must not match ``anthropic.com``; only equality or a
+    dot-delimited suffix does.
+    """
+    domain = domain.lower().strip().rstrip(".")
+    hint = hint.lower().strip().rstrip(".")
+    if not domain or not hint:
+        return False
+    return domain == hint or domain.endswith("." + hint)
 
 
 def boost_results(
@@ -239,7 +318,7 @@ def boost_results(
 
     for r in results:
         domain = _extract_domain(r.url)
-        if any(bd in domain for bd in boosted_domains):
+        if any(_domain_matches(domain, bd) for bd in boosted_domains):
             boosted.append(r)
         else:
             rest.append(r)
@@ -318,10 +397,13 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
         "modelcontextprotocol.io": "mcp",
     }
 
-    # Find matching category
+    # Find matching category. Hints with a path cannot match a bare host and are
+    # skipped; host hints match by exact name or real subdomain only.
     category_id = "dev_tools"  # default fallback
     for hint_domain, hint_cat in domain_hints.items():
-        if hint_domain in domain_lower:
+        if "/" in hint_domain:
+            continue
+        if _domain_matches(domain_lower, hint_domain):
             category_id = hint_cat
             break
 
@@ -334,13 +416,14 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
     if domain in existing_domains:
         return None
 
-    # Add the site
+    # Add the site. Auto-learned domains never receive a trust boost: extraction
+    # quality measures how well a page parsed, not whether the source is credible.
     new_site = {
         "domain": domain,
         "name": domain.split(".")[0].title(),
         "type": "Auto-learned",
         "add_keywords": [],
-        "boost": True,
+        "boost": False,
     }
     cat_data.setdefault("sites", []).append(new_site)
     return category_id

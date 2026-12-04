@@ -41,6 +41,8 @@ class SearchlightConfig:
     timeout_seconds: int = 15
     tor_proxy: str = ""
     onion_enabled: bool = False
+    metrics_history_enabled: bool = True
+    metrics_history_max_entries: int = 1000
 
     @property
     def cache_db_path(self) -> str:
@@ -50,10 +52,15 @@ class SearchlightConfig:
     def sites_db_path(self) -> str:
         return str(DEFAULT_CONFIG_DIR / "sites.json")
 
+    @property
+    def metrics_history_path(self) -> str:
+        return str(DEFAULT_CONFIG_DIR / "resilience-metrics.jsonl")
+
     @classmethod
     def from_env(cls) -> SearchlightConfig:
         verbose = _env("VERBOSE", "false").lower() in ("true", "1", "yes")
         onion_enabled = _env("ONION_ENABLED", "false").lower() in ("true", "1", "yes")
+        metrics_history_enabled = _env("METRICS_HISTORY", "true").lower() in ("true", "1", "yes")
         backend = _env("BACKEND", "auto")
         if backend not in ALL_BACKENDS:
             raise ValueError(f"Unknown backend: {backend}. Available: {sorted(ALL_BACKENDS)}")
@@ -66,6 +73,8 @@ class SearchlightConfig:
             timeout_seconds=_env_int("TIMEOUT", 15),
             tor_proxy=_env("TOR_PROXY", ""),
             onion_enabled=onion_enabled,
+            metrics_history_enabled=metrics_history_enabled,
+            metrics_history_max_entries=max(1, _env_int("METRICS_HISTORY_MAX", 1000)),
         )
 
 

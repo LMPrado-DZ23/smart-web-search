@@ -27,6 +27,7 @@ from pathlib import Path
 MIN_REPEATS_FOR_WINNER = 3
 
 try:
+    from benchmarks.benchmark_dataset import load_locked_queries
     from benchmarks.comparison import (
         BenchmarkQuery,
         adapters,
@@ -35,6 +36,7 @@ try:
         valid_plan_label,
     )
 except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
+    from benchmark_dataset import load_locked_queries
     from comparison import (
         BenchmarkQuery,
         adapters,
@@ -45,7 +47,7 @@ except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
 
 
 def load_queries(path: Path) -> list[BenchmarkQuery]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data, _lock = load_locked_queries(path)
     return [BenchmarkQuery(item["id"], item["language"], item["query"], tuple(item["relevant_domains"])) for item in data]
 
 
@@ -127,6 +129,15 @@ def dry_run_metadata(adapter) -> dict:
     }
 
 
+def plan_metadata_status(value: str | None) -> str:
+    """Classify plan metadata without returning the configured value."""
+    if not value or not value.strip():
+        return "missing"
+    if not valid_plan_label(value):
+        return "placeholder"
+    return "valid"
+
+
 async def run_comparison(
     queries: list[BenchmarkQuery],
     max_results: int,
@@ -177,8 +188,19 @@ async def run_comparison(
         }
     complete = []
     winner_candidates = []
+    winner_blockers = []
     for provider, bucket in providers.items():
         summary = bucket["summary"]
+        if not summary["configured"]:
+            winner_blockers.append(f"{provider}: not_configured")
+            continue
+        if summary["availability"] != 1.0:
+            winner_blockers.append(f"{provider}: incomplete_coverage")
+            continue
+        if not summary["cost_complete"]:
+            winner_blockers.append(f"{provider}: incomplete_cost_metadata")
+        if plan_metadata_status(summary["plan"]) != "valid":
+            winner_blockers.append(f"{provider}: {plan_metadata_status(summary['plan'])}_plan_metadata")
         if summary["configured"] and summary["availability"] == 1.0:
             candidate = {
                 "provider": provider,
@@ -209,6 +231,7 @@ async def run_comparison(
         "pairwise_comparisons": pairwise_comparisons(rows),
         "winner_candidates": winner_candidates,
         "winner_claimable": len(winner_candidates) >= 2 and limit is None and repeats >= MIN_REPEATS_FOR_WINNER,
+        "winner_blockers": winner_blockers,
         "winner_reason": (
             "complete dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs"
             if len(winner_candidates) >= 2 and limit is None and repeats >= MIN_REPEATS_FOR_WINNER

@@ -1,0 +1,261 @@
+{
+  "schema": "searchlight-baseline-v6/1",
+  "frozen_at_utc": "2026-12-04T01:06:37+00:00",
+  "release": "V6.0",
+  "phase": "F0",
+  "source_commit": "21d4e75dffc79813b1a70d10a7dbe66137860be5",
+  "source_branch": "feat/searchlight-next",
+  "workflow_run": {
+    "id": 47235859069,
+    "conclusion": "success",
+    "url": "https://github.com/LMPrado-DZ23/smart-web-search/actions/runs/47235859069"
+  },
+  "environment": {
+    "runner": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.11.18",
+    "dataset_sha256": "bc37b7e5c854ef6eb59eccd5126bc033c67aa3122474db65cea18d2de70403bd",
+    "max_results": 5,
+    "repeats": 3,
+    "region": "global",
+    "freshness_policy": "provider-default",
+    "rate_limit_policy": "sequential; provider-default timeout",
+    "request_delay_seconds": "1.0"
+  },
+  "ci_searchlight_baseline": {
+    "repeats": 1,
+    "source_artifact_sha256": "c9829358109a5849ea538f1623245f9058f697c5e5c6173c1634d229ad8a0eae",
+    "metrics": {
+      "searchlight": {
+        "provider": "searchlight",
+        "status_counts": {
+          "ok": 10
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.2,
+        "mean_recall_at_k": 0.5,
+        "mean_ndcg_at_k": 0.5,
+        "mean_coverage": 0.5,
+        "mean_latency_ms": 1914.4,
+        "mean_extracted_count": 5.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": null
+      }
+    },
+    "winner_claimable": false
+  },
+  "external_matrix": {
+    "source_artifact": "benchmark-report-external.json",
+    "source_artifact_sha256": "1287e5e2a6aceb720d7ee7c9c3dcedc6446d704ee7f5ed7233f27c143e3ed886",
+    "providers": {
+      "brave": {
+        "provider": "brave",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.0,
+        "mean_recall_at_k": 0.0,
+        "mean_ndcg_at_k": 0.0,
+        "mean_coverage": 0.0,
+        "mean_latency_ms": 165.8,
+        "mean_extracted_count": 0.0,
+        "mean_citation_count": 0.0,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "tavily": {
+        "provider": "tavily",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.32,
+        "mean_recall_at_k": 0.7,
+        "mean_ndcg_at_k": 0.451,
+        "mean_coverage": 0.7,
+        "mean_latency_ms": 807.9,
+        "mean_extracted_count": 5.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": 0.0,
+        "cost_complete": true,
+        "plan": "0"
+      },
+      "exa": {
+        "provider": "exa",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.76,
+        "mean_recall_at_k": 1.0,
+        "mean_ndcg_at_k": 1.0,
+        "mean_coverage": 1.0,
+        "mean_latency_ms": 544.8,
+        "mean_extracted_count": 5.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": 0.0,
+        "cost_complete": true,
+        "plan": "0"
+      },
+      "firecrawl": {
+        "provider": "firecrawl",
+        "status_counts": {
+          "ok": 29,
+          "rate_limited": 1
+        },
+        "availability": 0.9667,
+        "mean_precision_at_k": 0.6,
+        "mean_recall_at_k": 0.8966,
+        "mean_ndcg_at_k": 0.8966,
+        "mean_coverage": 0.8966,
+        "mean_latency_ms": 3344.7,
+        "mean_extracted_count": 4.79,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "searxng": {
+        "provider": "searxng",
+        "status_counts": {
+          "error": 30
+        },
+        "availability": 0.0,
+        "mean_precision_at_k": null,
+        "mean_recall_at_k": null,
+        "mean_ndcg_at_k": null,
+        "mean_coverage": null,
+        "mean_latency_ms": null,
+        "mean_extracted_count": null,
+        "mean_citation_count": null,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "open-websearch": {
+        "provider": "open-websearch",
+        "status_counts": {
+          "not_configured": 30
+        },
+        "availability": 0.0,
+        "mean_precision_at_k": null,
+        "mean_recall_at_k": null,
+        "mean_ndcg_at_k": null,
+        "mean_coverage": null,
+        "mean_latency_ms": null,
+        "mean_extracted_count": null,
+        "mean_citation_count": null,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "agent-search": {
+        "provider": "agent-search",
+        "status_counts": {
+          "not_configured": 30
+        },
+        "availability": 0.0,
+        "mean_precision_at_k": null,
+        "mean_recall_at_k": null,
+        "mean_ndcg_at_k": null,
+        "mean_coverage": null,
+        "mean_latency_ms": null,
+        "mean_extracted_count": null,
+        "mean_citation_count": null,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "kagi": {
+        "provider": "kagi",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.8667,
+        "mean_recall_at_k": 1.0,
+        "mean_ndcg_at_k": 0.9007,
+        "mean_coverage": 1.0,
+        "mean_latency_ms": 1255.1,
+        "mean_extracted_count": 5.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "perplexity": {
+        "provider": "perplexity",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.92,
+        "mean_recall_at_k": 1.0,
+        "mean_ndcg_at_k": 1.0,
+        "mean_coverage": 1.0,
+        "mean_latency_ms": 2544.8,
+        "mean_extracted_count": 1.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": 0.0,
+        "cost_complete": true,
+        "plan": "0"
+      },
+      "serper": {
+        "provider": "serper",
+        "status_counts": {
+          "ok": 30
+        },
+        "availability": 1.0,
+        "mean_precision_at_k": 0.64,
+        "mean_recall_at_k": 0.8,
+        "mean_ndcg_at_k": 0.8,
+        "mean_coverage": 0.8,
+        "mean_latency_ms": 930.9,
+        "mean_extracted_count": 5.0,
+        "mean_citation_count": 5.0,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      },
+      "jiro": {
+        "provider": "jiro",
+        "status_counts": {
+          "not_configured": 30
+        },
+        "availability": 0.0,
+        "mean_precision_at_k": null,
+        "mean_recall_at_k": null,
+        "mean_ndcg_at_k": null,
+        "mean_coverage": null,
+        "mean_latency_ms": null,
+        "mean_extracted_count": null,
+        "mean_citation_count": null,
+        "estimated_cost_usd": null,
+        "cost_complete": false,
+        "plan": ""
+      }
+    },
+    "rows": 330,
+    "configured_success_count": 209,
+    "winner_claimable": false,
+    "winner_reason": "requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs"
+  },
+  "claim_gate": {
+    "winner_claimable": false,
+    "reason": "Coverage is incomplete: searxng returned 30 errors, open-websearch, agent-search and jiro are not configured, brave normalizes zero results, and only three providers supply cost metadata with a placeholder plan label ('0'), which the gate rejects."
+  },
+  "reproduction": [
+    "gh run view 47235859069 --json status,conclusion,jobs",
+    "gh run download 47235859069 -D <dir>",
+    "PYTHONPATH=src python benchmarks/benchmark_compare.py --max-results 5 --repeats 3"
+  ],
+  "notes": [
+    "Metrics are domain-level relevance judged by the dataset curator; not exhaustive web relevance.",
+    "Brave completed 30/30 HTTP calls with zero normalized results and error=context_fallback_HTTP_400.",
+    "Firecrawl improved to 29/30 ok and 1 rate_limited after the retry change in commit 21d4e75.",
+    "Plan label '0' is a placeholder and is not eligible for a strict winner claim."
+  ]
+}

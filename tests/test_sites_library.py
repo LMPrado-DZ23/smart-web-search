@@ -11,6 +11,8 @@ import pytest
 
 from searchlight.search.base import SearchResult
 from searchlight.sites_library import (
+    _domain_matches,
+    _extract_domain,
     boost_results,
     enhance_query,
     generate_instructions,
@@ -59,7 +61,7 @@ class TestLoadAndSave:
     def test_load_force_reload(self, temp_sites_dir):
         load_sites()
         # Modify file directly
-        data = json.loads(temp_sites_dir.read_text())
+        data = json.loads(temp_sites_dir.read_text(encoding="utf-8"))
         data["categories"]["new_cat"] = {"name": "New", "keywords": [], "sites": []}
         temp_sites_dir.write_text(json.dumps(data), encoding="utf-8")
         # Without force_reload, returns cached
@@ -85,7 +87,7 @@ class TestLoadAndSave:
         save_sites(sites)
         assert temp_sites_dir.exists()
         # File should be valid JSON
-        data = json.loads(temp_sites_dir.read_text())
+        data = json.loads(temp_sites_dir.read_text(encoding="utf-8"))
         assert data["version"] == 1
 
 
@@ -128,6 +130,42 @@ class TestEnhanceQuery:
         parts = query.lower().split()
         anthropic_count = parts.count("anthropic")
         assert anthropic_count <= 2  # at most once from original + once from another category
+
+    def test_documentation_query_gets_narrow_official_site_hint(self, loaded_sites):
+        query, cats = enhance_query("FastAPI OAuth2 JWT tutorial documentation")
+        assert "site:fastapi.tiangolo.com" in query
+        assert cats == ["python"]
+
+        query, _cats = enhance_query("Dockerfile reference documentation")
+        assert "site:docs.docker.com" in query
+
+    def test_site_hint_does_not_override_user_scoped_query(self, loaded_sites):
+        query, _cats = enhance_query("FastAPI documentation site:example.com")
+        assert "site:fastapi.tiangolo.com" not in query
+        assert "site:example.com" in query
+
+    def test_documentation_hint_handles_punctuation(self, loaded_sites):
+        query, _cats = enhance_query("FastAPI, documentation")
+        assert "site:fastapi.tiangolo.com" in query
+
+    @pytest.mark.parametrize(
+        ("query", "domain"),
+        [
+            ("Python asyncio official documentation", "docs.python.org"),
+            ("NumPy advanced array indexing reference", "numpy.org"),
+            ("pandas groupby user guide", "pandas.pydata.org"),
+            ("Go context package documentation", "pkg.go.dev"),
+            ("Node.js fs API documentation", "nodejs.org"),
+            ("SQLite WAL documentation", "sqlite.org"),
+            ("RFC 9110 HTTP semantics", "rfc-editor.org"),
+            ("WCAG 2.2 recommendation", "w3.org"),
+        ],
+    )
+    def test_documentation_hint_covers_major_official_ecosystems(
+        self, loaded_sites, query, domain
+    ):
+        enhanced, _cats = enhance_query(query)
+        assert f"site:{domain}" in enhanced
 
 
 class TestBoostResults:
@@ -184,6 +222,16 @@ class TestBoostResults:
         # status.anthropic.com has boost=False, should not be moved
         assert "status.anthropic.com" in boosted[1].url
 
+    def test_lookalike_domain_is_not_boosted(self, loaded_sites):
+        """A domain that merely contains a trusted name must not be boosted."""
+        results = [
+            self._make_result("https://random.com/1", 1),
+            self._make_result("https://evil-anthropic.com/page", 2),
+            self._make_result("https://notopenai.com/x", 3),
+        ]
+        boosted = boost_results(results, ["llm"])
+        assert [r.url for r in boosted] == [r.url for r in results]
+
 
 class TestAutoLearning:
     def test_tracks_domain_reads(self, loaded_sites):
@@ -238,6 +286,44 @@ class TestAutoLearning:
             mod._cached_sites = None
             result = record_domain_read("something.langchain.com", 0.85)
         assert result == "agent"
+
+    def test_auto_add_lookalike_does_not_inherit_category(self, loaded_sites):
+        import searchlight.sites_library as mod
+        result = None
+        for _ in range(3):
+            mod._cached_sites = None
+            result = record_domain_read("notopenai.com", 0.90)
+        assert result == "dev_tools"
+
+    def test_auto_add_does_not_grant_trust_boost(self, loaded_sites):
+        """Extraction quality must not be mistaken for source credibility."""
+        import searchlight.sites_library as mod
+        for _ in range(3):
+            mod._cached_sites = None
+            record_domain_read("newqualitysite.example", 0.95)
+
+        sites = load_sites()
+        learned = next(
+            site
+            for category in sites["categories"].values()
+            for site in category["sites"]
+            if site["domain"] == "newqualitysite.example"
+        )
+        assert learned["boost"] is False
+
+
+class TestDomainMatching:
+    def test_extract_domain_normalizes_case_port_and_www(self):
+        assert _extract_domain("https://WWW.Example.COM:8443/a/b") == "example.com"
+        assert _extract_domain("https://docs.anthropic.com/x") == "docs.anthropic.com"
+        assert _extract_domain("not a url") == "not a url"
+
+    def test_domain_matches_exact_and_subdomain_only(self):
+        assert _domain_matches("anthropic.com", "anthropic.com") is True
+        assert _domain_matches("docs.anthropic.com", "anthropic.com") is True
+        assert _domain_matches("evil-anthropic.com", "anthropic.com") is False
+        assert _domain_matches("anthropic.com.evil.example", "anthropic.com") is False
+        assert _domain_matches("", "anthropic.com") is False
 
 
 class TestGenerateInstructions:
