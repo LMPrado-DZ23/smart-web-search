@@ -134,7 +134,8 @@ EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchma
 | S3 | **Corrigido em `70ca558`**: `follow_redirects=True` seguia qualquer destino; agora `fetch_page` segue redirects manualmente (301/302/303/307/308), revalida cada hop com DNS e limita a 5 saltos | `tests/test_reader.py::TestSsrfAndRedirects`; live `https://httpbingo.org/redirect/2` → 200 em `/get` | P1 | F1 |
 | S4 | Módulo de acesso (Anexo H) inexistente: `src/searchlight/access/` ausente | `Test-Path src\searchlight\access` → `False` | P0 para V5.0 | F6 |
 | S5 | Falha de busca chega como `SearchError` genérico, sem classe diagnóstica (timeout/upstream/parse) | run local F0, `q05` (zh), 3187 ms | P2 | F4 |
-| S6 | Janela de DNS rebinding: o destino é resolvido e validado, mas a conexão ainda usa o hostname (o transporte resolve de novo). Anexo D exige conexão vinculada ao IP validado | `src/searchlight/reader/fetcher.py::_validate_target` + `_do_fetch` | P1 | F1 |
+| S6 | **Corrigido em `daff51a`**: a conexão usava o hostname, deixando janela de DNS rebinding. Agora `_pinned_request` conecta ao IP validado mantendo `Host` e `sni_hostname` do hostname, então certificado e virtual-host continuam verificados; `resolved_ip` fica registrado no `FetchedPage` | live `fetch_page("https://example.com")` → 200, `resolved_ip=2606:4700:10::ac42:93f3`, `tls_verified=True`; testes `TestSsrfAndRedirects` | P1 | F1 |
+| S7 | **Corrigido em `950dcc1`**: a chave de cache de `web_read` omitia `mode` (uma leitura `full` era devolvida a um pedido `preview`) e usava a URL crua | `src/searchlight/server.py` (`normalize_cache_url(...)`, `mode=mode`); `tests/test_cache.py::TestCacheUrlNormalization` (6 testes) | P1 | F1 |
 
 Estes achados foram lidos no código nesta rodada, não inferidos de relatório antigo.
 
@@ -143,7 +144,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | Fase | Escopo | Status | Base da decisão |
 |---|---|---|---|
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
-| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1/S2/S3 corrigidos (`b2deb30`, `70ca558`; 158 passed); S6 (pinning de IP contra rebinding) aberto; cache e domínios ainda não auditados |
+| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1/S2/S3/S6/S7 fechados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`; 167 passed); faltam domain matching, secret scan e corpus adversarial (F1c) |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
 | F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
@@ -180,6 +181,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: fetch_page("https://example.com") -> HTTP 200, tls_verified=True (src/searchlight/reader/fetcher.py:118)`
 - `EVIDENCE: commit 70ca558 -> fix(reader): resolve DNS and revalidate every redirect; 158 passed; ruff All checks passed (tests/test_reader.py::TestSsrfAndRedirects)`
 - `EVIDENCE: fetch_page("https://httpbingo.org/redirect/2") -> 200 em https://httpbingo.org/get, tls_verified=True (src/searchlight/reader/fetcher.py)`
+- `EVIDENCE: commit daff51a -> fix(reader): pin fetches to the validated IP address; 161 passed; live example.com -> 200, resolved_ip IPv6, tls_verified=True (tests/test_reader.py)`
+- `EVIDENCE: commit 950dcc1 -> fix(cache): separate read modes and normalize cache URLs; 167 passed; ruff All checks passed (tests/test_cache.py)`
 
 ## 10. Riscos e bloqueios
 
@@ -188,8 +191,9 @@ Nenhum item MUST foi rebaixado nesta rodada.
    comparativa global continua inválida.
 2. **Metadados de plano e custo** — apenas Tavily, Exa e Perplexity têm custo; o rótulo de
    plano é `0`, rejeitado pelo gate. Custo/plano reais por consulta continuam ausentes.
-3. **Segurança** — S1/S2/S3 corrigidos em `b2deb30` e `70ca558`; S6 (conexão não vinculada
-   ao IP validado, janela de rebinding) segue aberto e impede F1 PASS.
+3. **Segurança** — S1/S2/S3/S6/S7 corrigidos (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`);
+   restam domain matching por host exato, secret scan e corpus adversarial versionado (F1c)
+   antes de F1 PASS.
 4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
@@ -197,8 +201,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 5 (2 em F0, 3 em F1: `b2deb30`, `70ca558` e o commit de evidência); limite de 3 por fase respeitado.
-- Ciclos de correção: 1 de 3 em F0; 1 de 3 em F1.
+- Commits funcionais: 7 (2 em F0, 3 em F1a, 2 em F1b); limite de 3 por sub-fase respeitado.
+- Ciclos de correção: 1 de 3 em F0; 1 de 3 em F1a; 0 em F1b.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
 - Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
 
@@ -214,11 +218,10 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-**Subdivisão registrada de F1** (o limite de 3 commits por fase foi atingido): F1a ficou
-concluída com S1/S2/S3 (`b2deb30`, `70ca558`, evidência). F1b herda S6 (conectar ao IP
-validado, fechando a janela de rebinding), auditoria de cache (`mode`/policy/tenant),
-domain matching, segredos/logs e corpus adversarial versionado.
+**Subdivisão registrada de F1** (limite de 3 commits por sub-fase): F1a fechou S1/S2/S3
+(`b2deb30`, `70ca558`, evidência); F1b fechou S6 e S7 (`daff51a`, `950dcc1`, evidência);
+**F1c** herda domain matching por host exato, secret scan e corpus adversarial versionado.
 
-Próxima ação: **F1b** — implementar conexão vinculada ao IP validado (Host/SNI explícitos ou
-transporte equivalente) com teste hermético de rebinding, e auditar cache/domínios/segredos.
-Até S6 fechar, F1 permanece IN_PROGRESS e nenhum release é declarado.
+Próxima ação: **F1c** — trocar o matching por substring do `sites_library` por comparação de
+host/label exato (com teste de domínio sósia, ex. `evil-anthropic.com`), rodar secret scan no
+working tree/histórico recente e versionar o corpus adversarial mínimo. Só então avaliar F1 PASS.
