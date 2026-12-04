@@ -1,0 +1,214 @@
+# EXECUTION_STATE — Searchlight V6.0
+
+Ledger operacional do programa **V6.0** (marco intermediário V5.0). Fonte de verdade de
+estado: repositório, testes, saída de comandos e artefatos de workflow. Este documento
+registra o que foi executado, com que resultado e com qual evidência — não substitui a
+verificação.
+
+## 1. Identidade e ambiente
+
+| Campo | Valor |
+|---|---|
+| Repositório | `https://github.com/LMPrado-DZ23/smart-web-search` |
+| Checkout | `C:\Users\lmpra\Documents\Codex\2026-12-03\https-github-com-lmprado-dz23-smart\work\github-sync` |
+| Branch de trabalho | `feat/searchlight-next` (criada a partir de `master`) |
+| `master` | `21d4e75dffc79813b1a70d10a7dbe66137860be5` — intacta |
+| Release alvo | V6.0 (F0–F15); primeiro marco V5.0 |
+| Plataforma | Windows 11, PowerShell, `chcp 65001` |
+| Python local | 3.12.10 (`sys.flags.utf8_mode=0`, `locale=cp1252` sem `PYTHONUTF8`) |
+| Python CI | 3.11.18 (Ubuntu, GitHub Actions) |
+| Runner de teste | `PYTHONPATH=src python -m pytest -q` |
+| Data do registro | 2026-12-04 (UTC-3) |
+
+## 2. Verificação de estado (§2 do goal) — resultado literal
+
+```
+$ git status --short
+?? work/
+$ git branch --show-current
+master
+$ git log -5 --oneline --decorate
+21d4e75 (HEAD -> master, origin/master, origin/HEAD) feat: retry Firecrawl rate limits
+eed3387 docs: publish Brave and Kagi adapter evidence
+f58f5f7 fix: preserve Brave web results on context fallback errors
+00bebec chore: expose redacted HTTP diagnostics
+21a2f3f fix: keep Brave context client alive
+$ git remote -v
+origin  https://github.com/LMPrado-DZ23/smart-web-search.git (fetch)
+origin  https://github.com/LMPrado-DZ23/smart-web-search.git (push)
+```
+
+- `work/` é diretório não rastreado com artefatos baixados por execuções anteriores
+  (`external-full-47230192890/`, `external-run-47228771610/`). Nenhum arquivo rastreado
+  foi modificado; nada foi sobrescrito nem descartado.
+- `git fetch --all` não pôde gravar `.git/FETCH_HEAD` sob o sandbox de escrita do host
+  (`Permission denied`). O remoto já estava em `origin/master == HEAD` na leitura
+  anterior; a sincronização remota foi refeita via consultas somente-leitura do `gh`.
+- A cópia `...\searchlight` **não é** um repositório Git (sem `.git`); é cópia de trabalho.
+  O checkout Git canônico é `work\github-sync`.
+- Não existe `AGENTS.md` no checkout nem em ancestrais; aplicam-se `~/.dsh/AGENTS.md` e o
+  goal do programa.
+
+## 3. Workflow `47235859069` — status conhecido (P0-1)
+
+```
+$ gh run view 47235859069 --json status,conclusion,jobs
+status: completed | conclusion: success
+job verify-and-benchmark        -> success (00:23:37 → 00:24:15Z)
+job external-authorized-matrix  -> success (00:23:38 → 00:39:35Z)
+```
+
+- Commit: `21d4e75dffc79813b1a70d10a7dbe66137860be5`.
+- Artefatos publicados: `searchlight-benchmark-21d4e75…` (1.463 B) e
+  `searchlight-external-benchmark-21d4e75…` (10.296 B comprimidos).
+- Nenhum segredo foi impresso: os relatórios são gerados pelo harness com
+  `credential_policy: environment only; values are never serialized`. Varredura por
+  `api[_-]?key|secret|bearer|authorization|sk-|token=` no relatório externo retorna
+  apenas o literal `API_KEY` dentro de mensagens `set <VAR>_API_KEY` de provedores
+  `not_configured`. Nenhum valor de credencial está presente.
+
+## 4. Ledger de requisitos
+
+Status permitidos: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `NOT_CONFIGURED`,
+`BLOCKED_BY_ENVIRONMENT`, `BLOCKED_BY_EXTERNAL_DEPENDENCY`, `DEFERRED_TO_RELEASE`.
+
+| ID | Item | Release / Fase | Dono | Dependência | Status | Teste / verificação | Artefato | SHA | Próximo passo |
+|---|---|---|---|---|---|---|---|---|---|
+| P0-1 | Workflow `47235859069` em estado desconhecido | V6.0 / F0 | dsh | — | **PASS** | `gh run view 47235859069 --json status,conclusion,jobs` → `completed/success`, 2 jobs `success` | relatório externo e baseline CI baixados | `21d4e75` | encerrado |
+| P0-2 | Encoding UTF-8 em `tests/test_sites_library.py` | V6.0 / F0 | dsh | — | **PASS** | sem `PYTHONUTF8`: 2 failed/149 passed antes; 151 passed depois; com `PYTHONUTF8=1`: 151 passed | `tests/test_sites_library.py:62,88` | commit `fix(tests)` | encerrado |
+| P1-1 | Brave `context_fallback_HTTP_400` com zero resultados | V6.0 / F5 | dsh | contrato Brave | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 HTTP `ok`, `result_count=0`, `error=context_fallback_HTTP_400` em todas as linhas | `benchmark-report-external-11-targets-2026-12-04.json` | `21d4e75` | diagnosticar 400 do endpoint LLM Context com código sanitizado; não declarar Brave funcional |
+| P1-2 | SearXNG sem instância autorizada `?format=json` | V6.0 / F5 | dsh | instância autorizada | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 `status=error` (JSON não reconhecido) | idem | `21d4e75` | obter instância autorizada que responda JSON; até lá `NOT_CONFIGURED` |
+| P1-3 | Open-WebSearch, Agent Search, Jiro sem contrato | V6.0 / F5 | dsh | contrato oficial | **NOT_CONFIGURED** | 30/30 `not_configured` cada, com `set <VAR>_API_KEY` | idem | `21d4e75` | identificar produto/contrato oficial; sem contrato permanece `NOT_CONFIGURED` |
+| P1-4 | `winner_claimable` falso | V6.0 / F2 | dsh | cobertura + plano + custo | **IN_PROGRESS** | `winner_claimable=false`; motivo literal: “requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs” | `benchmark-baseline-v6.json` | `21d4e75` | manter gate fechado; só abrir com cobertura completa, plano real e custo por consulta |
+| F0-A | Baseline reproduzível congelado | V6.0 / F0 | dsh | P0-1 | **PASS** | baseline CI sem credencial 10/10 `ok`; matriz externa 330 linhas | `benchmark-baseline-v6.json`, `benchmark-report-external-11-targets-2026-12-04.json` | `21d4e75` | encerrado |
+| F0-B | Lint e suíte verdes | V6.0 / F0 | dsh | P0-2 | **PASS** | `ruff check src tests benchmarks` → `All checks passed`; `pytest -q` → 151 passed (com e sem `PYTHONUTF8`) | saída de terminal nesta rodada | working tree | repetir em cada fase |
+| F0-C | Ledger criado e atualizado | V6.0 / F0 | dsh | — | **PASS** | este arquivo | `docs/EXECUTION_STATE.md` | working tree | atualizar antes/depois de cada fase |
+
+## 5. Baseline F0 congelado
+
+Fonte: run `47235859069`, commit `21d4e75`, dataset SHA-256
+`bc37b7e5c854ef6eb59eccd5126bc033c67aa3122474db65cea18d2de70403bd`, 10 queries,
+K=5, 3 repetições, região `global`, atraso 1,0 s entre requisições.
+
+Matriz externa (330 linhas; 209 chamadas `ok`):
+
+| Alvo | Status | P@5 | R@5 | NDCG@5 | Cobertura | Latência média | Extração | Citações | Custo completo | Plano |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| brave | ok 30/30 | 0,000 | 0,000 | 0,000 | 0,000 | 165,8 ms | 0,0 | 0,0 | não | — |
+| tavily | ok 30/30 | 0,320 | 0,700 | 0,451 | 0,700 | 807,9 ms | 5,0 | 5,0 | sim (0,0) | `0` (placeholder) |
+| exa | ok 30/30 | 0,760 | 1,000 | 1,000 | 1,000 | 544,8 ms | 5,0 | 5,0 | sim (0,0) | `0` (placeholder) |
+| firecrawl | ok 29/30, rate_limited 1 | 0,600 | 0,897 | 0,897 | 0,897 | 3344,7 ms | 4,79 | 5,0 | não | — |
+| searxng | error 30/30 | — | — | — | — | — | — | — | não | — |
+| open-websearch | not_configured 30/30 | — | — | — | — | — | — | — | não | — |
+| agent-search | not_configured 30/30 | — | — | — | — | — | — | — | não | — |
+| kagi | ok 30/30 | 0,867 | 1,000 | 0,901 | 1,000 | 1255,1 ms | 5,0 | 5,0 | não | — |
+| perplexity | ok 30/30 | 0,920 | 1,000 | 1,000 | 1,000 | 2544,8 ms | 1,0 | 5,0 | sim (0,0) | `0` (placeholder) |
+| serper | ok 30/30 | 0,640 | 0,800 | 0,800 | 0,800 | 930,9 ms | 5,0 | 5,0 | não | — |
+| jiro | not_configured 30/30 | — | — | — | — | — | — | — | não | — |
+
+Baseline Searchlight sem credencial (mesmo run, job `verify-and-benchmark`, 10 queries,
+K=5, 1 repetição): 10/10 `ok`, disponibilidade 1,0, P@5 0,20, R@5 0,50, NDCG@5 0,50,
+cobertura 0,50, latência média 1914,4 ms, extração 5,0, citações 5,0.
+
+Leitura honesta: a matriz está **incompleta** (1 provedor rate-limited, 1 com erro de
+contrato, 3 sem configuração, 1 normalizando zero resultados). Métricas de relevância
+são julgadas por domínio pelo curador do dataset, não são relevância exaustiva da web.
+Nenhuma superioridade global é alegada e `winner_claimable` permanece **falso**.
+
+**Reprodutibilidade:** o mesmo comando sem credencial foi reexecutado localmente
+(Python 3.12.10, Windows, `--repeats 1`): 9/10 `ok`, disponibilidade 0,9, P@5 0,1333,
+R@5 0,4444, NDCG@5 0,3763, cobertura 0,4444, latência média 3532,7 ms. A query `q05`
+(zh) falhou com erro genérico `SearchError` em 3187 ms. Conclusão: o **harness** é
+reproduzível (mesmo dataset/hash, mesmo formato, mesmo gate), mas a disponibilidade
+live **varia** entre execuções (10/10 no CI, 9/10 local). Por isso as métricas ficam
+presas a um run datado e nenhuma alegação permanente é feita.
+
+EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5 --repeats 1` -> 9/10 ok, q05 `SearchError` (saída local, `%TEMP%\sl-local-f0-repro.json`)
+
+## 6. Achados de auditoria abertos (não bloqueiam F0, bloqueiam F1)
+
+| ID | Achado | Evidência | Severidade | Fase |
+|---|---|---|---|---|
+| S1 | TLS degrada para `verify=False` sem opt-in e sem marcar o resultado | `src/searchlight/reader/fetcher.py:119,129,133` | P1 | F1 |
+| S2 | Validação de URL não resolve DNS; hostname público pode resolver para IP privado/loopback | `src/searchlight/reader/fetcher.py:81-83` | P1 | F1 |
+| S3 | `follow_redirects=True` sem revalidação por redirect | `src/searchlight/reader/fetcher.py:140-147` | P1 | F1 |
+| S4 | Módulo de acesso (Anexo H) inexistente: `src/searchlight/access/` ausente | `Test-Path src\searchlight\access` → `False` | P0 para V5.0 | F6 |
+| S5 | Falha de busca chega como `SearchError` genérico, sem classe diagnóstica (timeout/upstream/parse) | run local F0, `q05` (zh), 3187 ms | P2 | F4 |
+
+Estes achados foram lidos no código nesta rodada, não inferidos de relatório antigo.
+
+## 7. Gates por fase
+
+| Fase | Escopo | Status | Base da decisão |
+|---|---|---|---|
+| F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
+| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1–S3 confirmados; correção e testes ainda não executados |
+| F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
+| F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
+| F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
+| F5 | FREE_ONLY (motores e verticais) | **IN_PROGRESS** | P1-1/P1-2 bloqueados; P1-3 `NOT_CONFIGURED` |
+| F6 | ACESSO (F6-CORE obrigatório) | NOT_STARTED | módulo `access/` ausente |
+| F7 | Distribuição (wheel/sdist, Docker, instalação limpa, SBOM) | NOT_STARTED | build herdado existe; falta matriz de artefatos |
+| F8–F9 | REST/OpenAPI, SDK, Studio | DEFERRED_TO_RELEASE | V5.1 |
+| F10–F12 | Reader universal, research/evidence, multimodal | DEFERRED_TO_RELEASE | V5.2 |
+| F13 | Escala, isolamento, observabilidade | DEFERRED_TO_RELEASE | V5.3 |
+| F14–F15 | Benchmark ampliado, auditoria independente, RC | DEFERRED_TO_RELEASE | V6.0 |
+
+## 8. Matriz MUST / SHOULD / COULD / WONT (V5.0)
+
+| Classe | Itens |
+|---|---|
+| MUST | núcleo MCP/CLI; segurança; busca keyless; ranking; motor de acesso F6-CORE; benchmark; distribuição |
+| SHOULD | fontes verticais adicionais; resposta extrativa; F6-EXT quando configurado |
+| COULD | provedores comerciais adicionais sob autorização |
+| WONT (V5.0) | Studio, OCR, alta disponibilidade, multi-tenant, SDK/REST completo |
+
+Nenhum item MUST foi rebaixado nesta rodada.
+
+## 9. Evidências
+
+- `EVIDENCE: gh run view 47235859069 --json status,conclusion,jobs -> completed/success, 2 jobs success (docs/EXECUTION_STATE.md:56)`
+- `EVIDENCE: python -m pytest -q sem PYTHONUTF8 -> 2 failed, 149 passed; após correção -> 151 passed (tests/test_sites_library.py:62)`
+- `EVIDENCE: python -m pytest -q com PYTHONUTF8=1 -> 151 passed (tests/test_sites_library.py:88)`
+- `EVIDENCE: python -m ruff check src tests benchmarks -> All checks passed (working tree)`
+- `EVIDENCE: gh api .../artifacts -> 2 artefatos não expirados, 10.296 B e 1.463 B (docs/EXECUTION_STATE.md:63)`
+- `EVIDENCE: varredura api_key|secret|bearer|authorization|sk-|token= -> único literal API_KEY (benchmark-report-external-11-targets-2026-12-04.json)`
+- `EVIDENCE: winner_claimable -> false; configured_success_count -> 209/330 (benchmark-baseline-v6.json:49)`
+- `EVIDENCE: ruff/pytest pós-correção -> 151 passed (docs/EXECUTION_STATE.md:120)`
+
+## 10. Riscos e bloqueios
+
+1. **Cobertura incompleta** — SearXNG sem resposta JSON autorizada, três alvos sem contrato,
+   Brave sem resultados normalizados, Firecrawl com 1 rate limit. Qualquer alegação
+   comparativa global continua inválida.
+2. **Metadados de plano e custo** — apenas Tavily, Exa e Perplexity têm custo; o rótulo de
+   plano é `0`, rejeitado pelo gate. Custo/plano reais por consulta continuam ausentes.
+3. **Segurança** — S1–S3 confirmados no código; F1 deve corrigi-los antes de qualquer
+   release.
+4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
+   de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
+   `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
+   ou eleve a permissão quando for necessário sincronizar.
+
+## 11. Orçamento consumido nesta rodada
+
+- Commits funcionais: 2 (limite: 3 por fase / 12 por rodada).
+- Ciclos de correção: 1 de 3 em F0.
+- Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
+- Tempo de parede: ~60 min de 120.
+
+## 12. Comando exato de retomada
+
+```powershell
+cd C:\Users\lmpra\Documents\Codex\2026-12-03\https-github-com-lmprado-dz23-smart\work\github-sync
+git switch feat/searchlight-next
+chcp 65001
+$env:PYTHONUTF8 = "1"
+$env:PYTHONPATH = "src"
+python -m ruff check src tests benchmarks
+python -m pytest -q
+```
+
+Próxima ação: **F1** — corrigir S1 (TLS opt-in + marcação no resultado), S2 (resolver DNS e
+bloquear IP privado) e S3 (revalidar cada redirect), com testes adversariais, sem alterar
+`master`.

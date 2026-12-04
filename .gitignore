@@ -34,3 +34,6 @@ Thumbs.db
 # Searchlight data
 .searchlight/
 .gstack/
+
+# Local workflow artifacts
+work/

@@ -76,6 +76,17 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Resultados onion serão identificados separadamente e não serão misturados silenciosamente com a web aberta.
 - “Gratuito/keyless” não significa ilimitado: Parallel, DuckDuckGo Instant Answer, TinyFish, LangSearch e Keenable foram documentados com suas cotas e diferenças de autenticação.
 
+## V6.0 — F0 baseline (self-verified, 2026-12-04)
+
+- Branch de trabalho `feat/searchlight-next` criada a partir de `master` em `21d4e75`; `master` intacta.
+- Workflow `47235859069` (`21d4e75`) → `completed/success`; jobs `verify-and-benchmark` e `external-authorized-matrix` com `success`.
+- `P0-2` corrigido: `tests/test_sites_library.py` lia o fixture com o encoding da locale (cp1252 no Windows) e falhava com `UnicodeDecodeError`; agora declara `encoding="utf-8"` nas duas leituras.
+- `python -m pytest -q` → 151 passed **com e sem** `PYTHONUTF8=1`; `python -m ruff check src tests benchmarks` → `All checks passed`.
+- Baseline congelado em `benchmark-baseline-v6.json` (run `47235859069`, dataset SHA-256 `bc37b7e5…03bd`): matriz de 11 alvos com 330 linhas, 209 `ok`, `winner_claimable=false`.
+- Relatório cru sanitizado publicado: `benchmark-report-external-11-targets-2026-12-04.json`.
+- Firecrawl melhorou com o retry de 429: 29/30 `ok` e 1 rate-limited (antes 10/30). Brave continua com 30/30 HTTP e zero resultados normalizados (`context_fallback_HTTP_400`).
+- Ledger completo em `docs/EXECUTION_STATE.md`.
+
 ## Next action
 
-Próxima fatia: resolver o contrato/configuração Brave, obter uma instância SearXNG JSON autorizada, documentar os contratos oficiais de Open-WebSearch/Agent Search/Jiro, tratar o rate limit do Firecrawl e preencher planos/custos reais; até lá, nenhuma superioridade global é declarada.
+F1 (V6.0): corrigir S1–S3 do ledger — TLS `verify=False` sem opt-in e sem marcação, ausência de resolução DNS na validação de URL, e `follow_redirects=True` sem revalidação por redirect — com testes adversariais e regressão. Depois F2 (dataset de 150 queries, rubrica e `dataset.lock.json`). Até lá, nenhuma superioridade global é declarada.
