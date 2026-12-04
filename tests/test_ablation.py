@@ -68,10 +68,13 @@ async def test_run_ablation_reports_each_variant():
 
     report = await run_ablation(queries, search)
 
-    assert set(report["summary"]) == {"raw", "dedup", "dedup_filter", "full"}
-    assert report["summary"]["raw"]["mean_results"] == 3
+    assert set(report["summary"]) == {"raw", "dedup", "dedup_filter", "full", "intent"}
+    # Duplicate pages are collapsed before scoring, so "raw" cannot win by repetition.
+    assert report["summary"]["raw"]["mean_results"] == 2
     assert report["summary"]["dedup"]["mean_results"] == 2
     # Rerank moves the relevant page to rank 1, so MRR improves without changing P@5.
     assert report["summary"]["full"]["mean_reciprocal_rank"] == 1.0
     assert report["summary"]["full"]["mean_precision_at_k"] == pytest.approx(0.2)
-    assert report["rows"][0]["variants"]["full"]["results"] == 2
+    assert report["rows"][0]["variants"]["full"]["returned"] == 2
+    # The doc-intent policy skips the rerank, so the relevant page keeps its raw position.
+    assert report["summary"]["intent"]["mean_reciprocal_rank"] == pytest.approx(0.5)

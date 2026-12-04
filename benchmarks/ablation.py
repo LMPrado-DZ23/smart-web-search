@@ -26,20 +26,40 @@ except ModuleNotFoundError:  # direct ``python benchmarks/ablation.py``
     from benchmark_dataset import load_locked_queries
 
 from searchlight.processing.pipeline import PipelineOptions, postprocess
+from searchlight.processing.ranking import canonical_url
 
 K = 5
 MAX_RESULTS = 10
 
-VARIANTS: dict[str, PipelineOptions] = {
+VARIANTS: dict[str, PipelineOptions | None] = {
     "raw": PipelineOptions(deduplicate=False, filter=False, rerank=False, boost=False),
     "dedup": PipelineOptions(deduplicate=True, filter=False, rerank=False, boost=False),
     "dedup_filter": PipelineOptions(deduplicate=True, filter=True, rerank=False, boost=False),
     "full": PipelineOptions(deduplicate=True, filter=True, rerank=True, boost=False),
+    "intent": None,  # resolved per query by the intent policy
 }
 
 
 def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().removeprefix("www.")
+
+
+def _unique_canonical(urls: list[str]) -> list[str]:
+    """Collapse duplicate pages before scoring.
+
+    Without this, a variant that keeps the same relevant page twice scores
+    higher than one that deduplicates correctly — the metric would reward
+    repetition instead of relevance.
+    """
+    seen: set[str] = set()
+    unique: list[str] = []
+    for url in urls:
+        key = canonical_url(url)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        unique.append(url)
+    return unique
 
 
 def is_relevant(url: str, domains: list[str]) -> bool:
@@ -78,11 +98,13 @@ async def run_ablation(queries: list[dict], search, *, k: int = K, max_results: 
                 matched_categories=[],
                 options=options,
             )
-            urls = [result.url for result in processed]
+            returned = [result.url for result in processed]
+            urls = _unique_canonical(returned)
             row["variants"][name] = {
                 "precision_at_k": round(precision_at_k(urls, query["relevant_domains"], k), 4),
                 "reciprocal_rank": round(reciprocal_rank(urls, query["relevant_domains"]), 4),
                 "results": len(urls),
+                "returned": len(returned),
                 "candidates": len(candidates),
             }
         rows.append(row)

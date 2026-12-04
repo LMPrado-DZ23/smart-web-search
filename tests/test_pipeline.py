@@ -1,7 +1,14 @@
 """Tests for the shared post-processing pipeline (F3)."""
 
 from searchlight.processing.filter import deduplicate
-from searchlight.processing.pipeline import PipelineOptions, postprocess
+from searchlight.processing.pipeline import (
+    DEFAULT_OPTIONS,
+    DOC_OPTIONS,
+    PipelineOptions,
+    looks_like_doc_lookup,
+    options_for,
+    postprocess,
+)
 from searchlight.search.base import SearchResult
 
 
@@ -25,6 +32,7 @@ class TestCanonicalDeduplication:
     def test_same_domain_cap_still_applies(self):
         results = [_result(f"https://example.com/page-{index}") for index in range(5)]
         assert len(deduplicate(results)) == 2
+        assert len(deduplicate(results, max_per_domain=4)) == 4
 
 
 class TestPipeline:
@@ -33,7 +41,13 @@ class TestPipeline:
             _result("https://random.example/a", title="unrelated", snippet="nothing useful here at all"),
             _result("https://docs.example/python", title="Python asyncio documentation", snippet="Official asyncio docs."),
         ]
-        processed = postprocess("Python asyncio documentation", results, limit=1, matched_categories=[])
+        processed = postprocess(
+            "Python asyncio documentation",
+            results,
+            limit=1,
+            matched_categories=[],
+            options=DEFAULT_OPTIONS,
+        )
         assert len(processed) == 1
         assert processed[0].rank == 1
         assert "docs.example" in processed[0].url
@@ -59,5 +73,24 @@ class TestPipeline:
         )
         assert [r.url for r in original] == ["https://first.example/a", "https://second.example/b"]
 
-        reranked = postprocess("Python asyncio documentation", results, matched_categories=[])
+        reranked = postprocess(
+            "Python asyncio documentation",
+            results,
+            matched_categories=[],
+            options=DEFAULT_OPTIONS,
+        )
         assert reranked[0].url == "https://second.example/b"
+
+
+class TestIntentPolicy:
+    def test_doc_queries_are_detected(self):
+        assert looks_like_doc_lookup("Python asyncio official documentation") is True
+        assert looks_like_doc_lookup("OpenAPI 3.1 specification") is True
+        assert looks_like_doc_lookup("best time of year to visit Japan") is False
+
+    def test_doc_policy_skips_rerank_and_relaxes_domain_cap(self):
+        options = options_for("Kubernetes deployment documentation")
+        assert options == DOC_OPTIONS
+        assert options.rerank is False
+        assert options.max_per_domain == 10
+        assert options_for("best sourdough recipe") == DEFAULT_OPTIONS
