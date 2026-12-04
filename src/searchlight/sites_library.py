@@ -202,11 +202,27 @@ def enhance_query(query: str) -> tuple[str, list[str]]:
 
 
 def _extract_domain(url: str) -> str:
-    """Extract domain from URL."""
+    """Extract the lowercased host from a URL, without port or leading ``www.``."""
     try:
-        return urlparse(url).netloc.replace("www.", "")
-    except Exception:
+        host = (urlparse(url).hostname or "").lower().rstrip(".")
+    except ValueError:
         return url
+    if not host:
+        return url
+    return host.removeprefix("www.")
+
+
+def _domain_matches(domain: str, hint: str) -> bool:
+    """Match a host by exact name or real subdomain — never by substring.
+
+    ``evil-anthropic.com`` must not match ``anthropic.com``; only equality or a
+    dot-delimited suffix does.
+    """
+    domain = domain.lower().strip().rstrip(".")
+    hint = hint.lower().strip().rstrip(".")
+    if not domain or not hint:
+        return False
+    return domain == hint or domain.endswith("." + hint)
 
 
 def boost_results(
@@ -239,7 +255,7 @@ def boost_results(
 
     for r in results:
         domain = _extract_domain(r.url)
-        if any(bd in domain for bd in boosted_domains):
+        if any(_domain_matches(domain, bd) for bd in boosted_domains):
             boosted.append(r)
         else:
             rest.append(r)
@@ -318,10 +334,13 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
         "modelcontextprotocol.io": "mcp",
     }
 
-    # Find matching category
+    # Find matching category. Hints with a path cannot match a bare host and are
+    # skipped; host hints match by exact name or real subdomain only.
     category_id = "dev_tools"  # default fallback
     for hint_domain, hint_cat in domain_hints.items():
-        if hint_domain in domain_lower:
+        if "/" in hint_domain:
+            continue
+        if _domain_matches(domain_lower, hint_domain):
             category_id = hint_cat
             break
 
@@ -334,13 +353,14 @@ def _auto_add_domain(sites: dict, domain: str, avg_quality: float) -> str | None
     if domain in existing_domains:
         return None
 
-    # Add the site
+    # Add the site. Auto-learned domains never receive a trust boost: extraction
+    # quality measures how well a page parsed, not whether the source is credible.
     new_site = {
         "domain": domain,
         "name": domain.split(".")[0].title(),
         "type": "Auto-learned",
         "add_keywords": [],
-        "boost": True,
+        "boost": False,
     }
     cat_data.setdefault("sites", []).append(new_site)
     return category_id

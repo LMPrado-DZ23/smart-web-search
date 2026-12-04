@@ -11,6 +11,8 @@ import pytest
 
 from searchlight.search.base import SearchResult
 from searchlight.sites_library import (
+    _domain_matches,
+    _extract_domain,
     boost_results,
     enhance_query,
     generate_instructions,
@@ -184,6 +186,16 @@ class TestBoostResults:
         # status.anthropic.com has boost=False, should not be moved
         assert "status.anthropic.com" in boosted[1].url
 
+    def test_lookalike_domain_is_not_boosted(self, loaded_sites):
+        """A domain that merely contains a trusted name must not be boosted."""
+        results = [
+            self._make_result("https://random.com/1", 1),
+            self._make_result("https://evil-anthropic.com/page", 2),
+            self._make_result("https://notopenai.com/x", 3),
+        ]
+        boosted = boost_results(results, ["llm"])
+        assert [r.url for r in boosted] == [r.url for r in results]
+
 
 class TestAutoLearning:
     def test_tracks_domain_reads(self, loaded_sites):
@@ -238,6 +250,44 @@ class TestAutoLearning:
             mod._cached_sites = None
             result = record_domain_read("something.langchain.com", 0.85)
         assert result == "agent"
+
+    def test_auto_add_lookalike_does_not_inherit_category(self, loaded_sites):
+        import searchlight.sites_library as mod
+        result = None
+        for _ in range(3):
+            mod._cached_sites = None
+            result = record_domain_read("notopenai.com", 0.90)
+        assert result == "dev_tools"
+
+    def test_auto_add_does_not_grant_trust_boost(self, loaded_sites):
+        """Extraction quality must not be mistaken for source credibility."""
+        import searchlight.sites_library as mod
+        for _ in range(3):
+            mod._cached_sites = None
+            record_domain_read("newqualitysite.example", 0.95)
+
+        sites = load_sites()
+        learned = next(
+            site
+            for category in sites["categories"].values()
+            for site in category["sites"]
+            if site["domain"] == "newqualitysite.example"
+        )
+        assert learned["boost"] is False
+
+
+class TestDomainMatching:
+    def test_extract_domain_normalizes_case_port_and_www(self):
+        assert _extract_domain("https://WWW.Example.COM:8443/a/b") == "example.com"
+        assert _extract_domain("https://docs.anthropic.com/x") == "docs.anthropic.com"
+        assert _extract_domain("not a url") == "not a url"
+
+    def test_domain_matches_exact_and_subdomain_only(self):
+        assert _domain_matches("anthropic.com", "anthropic.com") is True
+        assert _domain_matches("docs.anthropic.com", "anthropic.com") is True
+        assert _domain_matches("evil-anthropic.com", "anthropic.com") is False
+        assert _domain_matches("anthropic.com.evil.example", "anthropic.com") is False
+        assert _domain_matches("", "anthropic.com") is False
 
 
 class TestGenerateInstructions:
