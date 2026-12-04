@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import os
+import socket
 import ssl
 import time
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import certifi
 import httpx
@@ -42,6 +44,7 @@ class FetchedPage:
     encoding: str = "utf-8"
     elapsed_ms: int = 0
     tls_verified: bool = True
+    location: str = ""
 
     @property
     def is_success(self) -> bool:
@@ -80,9 +83,10 @@ def is_onion_url(url: str) -> bool:
 def is_safe_public_url(url: str, *, allow_onion: bool = False) -> bool:
     """Validate a fetch target without allowing obvious SSRF destinations.
 
-    DNS resolution is intentionally left to the configured HTTP transport. This
-    check blocks local/private IP literals and local hostnames, while allowing
-    public HTTP(S) URLs and opt-in `.onion` URLs.
+    This synchronous check blocks non-HTTP(S) schemes, local hostnames and
+    private/loopback/link-local/reserved IP literals. Hostnames still need the
+    resolved-address check performed by :func:`_validate_target`; `.onion`
+    targets are only allowed with the explicit opt-in.
     """
     try:
         parsed = urlparse(url)
@@ -106,6 +110,64 @@ def is_safe_public_url(url: str, *, allow_onion: bool = False) -> bool:
         )
     except ValueError:
         return False
+
+
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
+
+
+def resolve_host_addresses(host: str, port: int | None = None) -> tuple[str, ...]:
+    """Resolve *host* to its IP addresses for SSRF validation.
+
+    Module-level and synchronous so tests can inject a deterministic resolver
+    without touching the network.
+    """
+    infos = socket.getaddrinfo(host, port or 443, type=socket.SOCK_STREAM)
+    addresses: list[str] = []
+    for info in infos:
+        address = info[4][0]
+        if address not in addresses:
+            addresses.append(address)
+    return tuple(addresses)
+
+
+def _is_blocked_address(value: str) -> bool:
+    """Return True when a resolved address is not a public unicast destination."""
+    try:
+        address = ipaddress.ip_address(value.split("%", 1)[0])
+    except ValueError:
+        return True
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_unspecified
+        or address.is_multicast
+    )
+
+
+async def _validate_target(url: str, *, allow_onion: bool) -> None:
+    """Reject targets that are not public HTTP(S), resolving hostnames first."""
+    if not is_safe_public_url(url, allow_onion=allow_onion):
+        raise ValueError("Refusing non-public or non-HTTP(S) URL")
+    if is_onion_url(url):
+        return
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return  # IP literal already checked by is_safe_public_url
+    addresses = await asyncio.to_thread(resolve_host_addresses, host, parsed.port)
+    if not addresses:
+        raise ValueError(f"Refusing unresolved host: {host}")
+    if any(_is_blocked_address(address) for address in addresses):
+        raise ValueError(f"Refusing host that resolves to a non-public address: {host}")
 
 
 ALLOW_INSECURE_TLS_ENV = "SEARCHLIGHT_ALLOW_INSECURE_TLS"
@@ -150,24 +212,13 @@ async def _retry_without_verification(
     return page
 
 
-async def fetch_page(
+async def _fetch_once(
     url: str,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: float,
     *,
-    proxy: str | None = None,
-    allow_onion: bool = False,
+    proxy: str | None,
 ) -> FetchedPage:
-    """Fetch a web page with verified TLS by default.
-
-    Primary: certifi CA bundle (comprehensive intermediate certs). An SSL
-    verification failure is surfaced as an error; the insecure fallback runs
-    only when ``SEARCHLIGHT_ALLOW_INSECURE_TLS=true`` is explicitly set, and the
-    returned page then records ``tls_verified=False``.
-    """
-    if not is_safe_public_url(url, allow_onion=allow_onion):
-        raise ValueError("Refusing non-public or non-HTTP(S) URL")
-    if is_onion_url(url) and not proxy:
-        raise ValueError("Onion URLs require an explicit Tor proxy")
+    """Perform a single request, applying the documented TLS fallback policy."""
     try:
         return await _do_fetch(url, timeout, verify=certifi.where(), proxy=proxy)
     except (ssl.SSLCertVerificationError, ssl.SSLError) as exc:
@@ -178,11 +229,39 @@ async def fetch_page(
         return await _retry_without_verification(url, timeout, proxy, exc)
 
 
+async def fetch_page(
+    url: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    *,
+    proxy: str | None = None,
+    allow_onion: bool = False,
+) -> FetchedPage:
+    """Fetch a web page with verified TLS and per-hop SSRF validation.
+
+    Every hostname — the initial target and each redirect — is resolved and
+    rejected when any address is private, loopback, link-local, reserved,
+    multicast or unspecified. Redirects are followed manually so no hop can skip
+    that check. An SSL verification failure is surfaced unless
+    ``SEARCHLIGHT_ALLOW_INSECURE_TLS=true`` is explicitly set, and the returned
+    page then records ``tls_verified=False``.
+    """
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        if is_onion_url(current) and not proxy:
+            raise ValueError("Onion URLs require an explicit Tor proxy")
+        await _validate_target(current, allow_onion=allow_onion)
+        page = await _fetch_once(current, timeout, proxy=proxy)
+        if page.status_code not in REDIRECT_STATUSES or not page.location:
+            return page
+        current = urljoin(current, page.location)
+    raise httpx.TooManyRedirects(f"Exceeded {MAX_REDIRECTS} redirects")
+
+
 async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) -> FetchedPage:
     """Internal fetch with configurable SSL verification."""
     start = time.monotonic()
     async with httpx.AsyncClient(
-        follow_redirects=True,
+        follow_redirects=False,
         timeout=timeout,
         verify=verify,
         headers=FETCH_HEADERS,
@@ -201,6 +280,7 @@ async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) 
         html=response.text,
         encoding=encoding,
         elapsed_ms=elapsed,
+        location=response.headers.get("location", ""),
     )
 
 
