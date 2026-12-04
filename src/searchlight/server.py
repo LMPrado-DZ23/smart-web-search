@@ -15,8 +15,7 @@ from mcp.server.fastmcp import FastMCP
 
 from searchlight.cache.sqlite import SearchCache, normalize_cache_url
 from searchlight.config import SearchlightConfig, load_config
-from searchlight.processing.filter import deduplicate, filter_results
-from searchlight.processing.ranking import rerank_results
+from searchlight.processing.pipeline import postprocess
 from searchlight.processing.truncator import truncate_content, truncate_markdown
 from searchlight.reader.extractor import extract_content
 from searchlight.reader.fetcher import fetch_page, fetch_via_jina, is_onion_url, is_valid_url
@@ -24,7 +23,6 @@ from searchlight.search.base import SearchError, SearchResult
 from searchlight.search.native import NativeBackend
 from searchlight.security.sanitizer import sanitize_query
 from searchlight.sites_library import (
-    boost_results,
     enhance_query,
     generate_instructions,
     get_qsl_stats,
@@ -387,18 +385,13 @@ async def web_search(
         for r in results:
             r.source_type = _classify_source(r.url)
 
-        # Post-process: filter + deduplicate
-        results = deduplicate(results)
-        results = filter_results(results)
-        results = rerank_results(original_query, results, limit=max_results)
-
-        # Quality Site Library: boost results from quality domains
-        if matched_categories:
-            results = boost_results(results, matched_categories)
-
-        # Re-rank after dedup/filter/boost
-        for i, r in enumerate(results):
-            r.rank = i + 1
+        # Post-process through the single shared pipeline
+        results = postprocess(
+            original_query,
+            results,
+            limit=max_results,
+            matched_categories=matched_categories,
+        )
 
         md = _results_to_markdown(query, results, elapsed_ms, backend_name, cache_status="MISS")
         _stats.record(backend_name, elapsed_ms)
@@ -453,7 +446,7 @@ async def web_search_structured(
         )
         for result in results:
             result.source_type = _classify_source(result.url)
-        results = rerank_results(clean_query, filter_results(deduplicate(results)), limit=max_results)
+        results = postprocess(clean_query, results, limit=max_results, matched_categories=[])
         elapsed_ms = int((time.monotonic() - started) * 1000)
         return _results_to_structured(clean_query, results, elapsed_ms, backend_name)
     except SearchError as exc:
@@ -625,11 +618,10 @@ async def web_search_and_read(
     if not results:
         return f'## No Results\n\nNo results found for "{query}".'
 
-    # Classify + dedup
+    # Classify + shared post-processing (no quality boost on this path)
     for r in results:
         r.source_type = _classify_source(r.url)
-    results = deduplicate(results)
-    results = rerank_results(query, results, limit=max_results)
+    results = postprocess(query, results, limit=max_results, matched_categories=[])
 
     # Step 2: Read pages — auto-extend on failure (R4)
     semaphore = asyncio.Semaphore(3)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlparse
 
+from searchlight.processing.ranking import canonical_url
 from searchlight.search.base import SearchResult
 
 logger = logging.getLogger("searchlight.processing.filter")
@@ -35,19 +36,25 @@ def filter_results(
 
 
 def deduplicate(results: list[SearchResult]) -> list[SearchResult]:
-    """Deduplicate results by URL and limit same-domain results to 2."""
+    """Deduplicate by canonical URL and limit same-domain results to 2.
+
+    Canonicalization collapses case, default ports, trailing slashes, fragments
+    and tracking-free variants, so the same page from two engines is counted
+    once instead of leaking through as two results.
+    """
     seen_urls: set[str] = set()
     domain_counts: dict[str, int] = {}
     deduped: list[SearchResult] = []
 
     for r in results:
-        if r.url in seen_urls:
+        key = canonical_url(r.url)
+        if not key or key in seen_urls:
             continue
         domain = _extract_domain(r.url)
         domain_counts[domain] = domain_counts.get(domain, 0) + 1
         if domain_counts[domain] > MAX_SAME_DOMAIN:
             continue
-        seen_urls.add(r.url)
+        seen_urls.add(key)
         deduped.append(r)
 
     return deduped
