@@ -125,7 +125,7 @@ presas a um run datado e nenhuma alegação permanente é feita.
 
 EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --max-results 5 --repeats 1` -> 9/10 ok, q05 `SearchError` (saída local, `%TEMP%\sl-local-f0-repro.json`)
 
-## 6. Achados de auditoria abertos (não bloqueiam F0, bloqueiam F1)
+## 6. Achados de auditoria (S1–S9; S1–S3 e S6–S9 corrigidos; S4/S5 abertos em F6/F4)
 
 | ID | Achado | Evidência | Severidade | Fase |
 |---|---|---|---|---|
@@ -136,6 +136,8 @@ EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchma
 | S5 | Falha de busca chega como `SearchError` genérico, sem classe diagnóstica (timeout/upstream/parse) | run local F0, `q05` (zh), 3187 ms | P2 | F4 |
 | S6 | **Corrigido em `daff51a`**: a conexão usava o hostname, deixando janela de DNS rebinding. Agora `_pinned_request` conecta ao IP validado mantendo `Host` e `sni_hostname` do hostname, então certificado e virtual-host continuam verificados; `resolved_ip` fica registrado no `FetchedPage` | live `fetch_page("https://example.com")` → 200, `resolved_ip=2606:4700:10::ac42:93f3`, `tls_verified=True`; testes `TestSsrfAndRedirects` | P1 | F1 |
 | S7 | **Corrigido em `950dcc1`**: a chave de cache de `web_read` omitia `mode` (uma leitura `full` era devolvida a um pedido `preview`) e usava a URL crua | `src/searchlight/server.py` (`normalize_cache_url(...)`, `mode=mode`); `tests/test_cache.py::TestCacheUrlNormalization` (6 testes) | P1 | F1 |
+| S8 | **Corrigido em `66d94bb`**: o boost de fonte casava por substring, então `evil-anthropic.com` recebia o boost de `anthropic.com` | `sites_library._domain_matches` (host exato ou subdomínio real, sem substring); teste de domínio sósia | P1 | F1 |
+| S9 | **Corrigido em `66d94bb`**: domínio auto-aprendido por qualidade de extração era gravado com `boost=true`, confundindo qualidade de extração com credibilidade | `_auto_add_domain` grava `boost=false`; teste dedicado | P1 | F1 |
 
 Estes achados foram lidos no código nesta rodada, não inferidos de relatório antigo.
 
@@ -144,7 +146,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | Fase | Escopo | Status | Base da decisão |
 |---|---|---|---|
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
-| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1/S2/S3/S6/S7 fechados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`; 167 passed); faltam domain matching, secret scan e corpus adversarial (F1c) |
+| F1 | Segurança (TLS, SSRF, cache, segredos) | **PASS** | S1–S3 e S6–S9 corrigidos e testados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`, `66d94bb`, `0714efb`); 175 passed; `verify=False` só no caminho opt-in; secret scan sem segredo real; corpus em `docs/adversarial-corpus.md` |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
 | F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
@@ -183,6 +185,9 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: fetch_page("https://httpbingo.org/redirect/2") -> 200 em https://httpbingo.org/get, tls_verified=True (src/searchlight/reader/fetcher.py)`
 - `EVIDENCE: commit daff51a -> fix(reader): pin fetches to the validated IP address; 161 passed; live example.com -> 200, resolved_ip IPv6, tls_verified=True (tests/test_reader.py)`
 - `EVIDENCE: commit 950dcc1 -> fix(cache): separate read modes and normalize cache URLs; 167 passed; ruff All checks passed (tests/test_cache.py)`
+- `EVIDENCE: git grep verify=False -> apenas src/searchlight/reader/fetcher.py:234, dentro do caminho opt-in (src)`
+- `EVIDENCE: secret scan (git grep) -> 0 segredos reais; 3 placeholders ghp_/AKIA em tests/test_processing.py:105,111,128`
+- `EVIDENCE: commits 66d94bb, 0714efb -> 175 passed; ruff All checks passed; corpus em docs/adversarial-corpus.md`
 
 ## 10. Riscos e bloqueios
 
@@ -191,9 +196,9 @@ Nenhum item MUST foi rebaixado nesta rodada.
    comparativa global continua inválida.
 2. **Metadados de plano e custo** — apenas Tavily, Exa e Perplexity têm custo; o rótulo de
    plano é `0`, rejeitado pelo gate. Custo/plano reais por consulta continuam ausentes.
-3. **Segurança** — S1/S2/S3/S6/S7 corrigidos (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`);
-   restam domain matching por host exato, secret scan e corpus adversarial versionado (F1c)
-   antes de F1 PASS.
+3. **Segurança** — F1 PASS: S1–S3 e S6–S9 corrigidos. Residuais registrados: cache single-tenant
+   (sem tenant/policy por requisição) e conteúdo com instrução oculta não é assertado na
+   extração (conteúdo remoto é dado por política, não por teste).
 4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
@@ -201,8 +206,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 7 (2 em F0, 3 em F1a, 2 em F1b); limite de 3 por sub-fase respeitado.
-- Ciclos de correção: 1 de 3 em F0; 1 de 3 em F1a; 0 em F1b.
+- Commits funcionais: 11 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c); limite de 3 por sub-fase respeitado.
+- Ciclos de correção: 1 de 3 em F0; 1 em F1a; 0 em F1b; 0 em F1c.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
 - Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
 
@@ -218,10 +223,9 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-**Subdivisão registrada de F1** (limite de 3 commits por sub-fase): F1a fechou S1/S2/S3
-(`b2deb30`, `70ca558`, evidência); F1b fechou S6 e S7 (`daff51a`, `950dcc1`, evidência);
-**F1c** herda domain matching por host exato, secret scan e corpus adversarial versionado.
+**F1 concluída (PASS, self-verified)**: S1–S3 e S6–S9 corrigidos, secret scan sem segredo real,
+corpus adversarial versionado em `docs/adversarial-corpus.md`.
 
-Próxima ação: **F1c** — trocar o matching por substring do `sites_library` por comparação de
-host/label exato (com teste de domínio sósia, ex. `evil-anthropic.com`), rodar secret scan no
-working tree/histórico recente e versionar o corpus adversarial mínimo. Só então avaliar F1 PASS.
+Próxima ação: **F2** — congelar o dataset de 150 queries com `dataset.lock.json` e hash,
+definir a rubrica 0–3 e o denominador fixo, e separar tuning/holdout antes de qualquer tuning.
+Só depois o harness do benchmark é ajustado para o caminho MCP real.

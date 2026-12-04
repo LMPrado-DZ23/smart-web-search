@@ -87,6 +87,16 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Firecrawl melhorou com o retry de 429: 29/30 `ok` e 1 rate-limited (antes 10/30). Brave continua com 30/30 HTTP e zero resultados normalizados (`context_fallback_HTTP_400`).
 - Ledger completo em `docs/EXECUTION_STATE.md`.
 
+## V6.0 — F1 segurança (self-verified, 2026-12-04)
+
+- TLS: `verify=False` só com `SEARCHLIGHT_ALLOW_INSECURE_TLS=true`; o resultado marca `tls_verified=false`.
+- SSRF: DNS resolvido e validado a cada hop, redirects manuais com limite de 5 e conexão pinada ao IP validado (`Host` + `sni_hostname`).
+- Cache: `web_read` separa `mode` e normaliza a URL; domínios casam por host exato/subdomínio real; auto-aprendizado não concede boost de confiança.
+- Secret scan sem segredo real; casos adversariais versionados em `docs/adversarial-corpus.md`.
+- `PYTHONPATH=src python -m pytest -q` → 175 passed; `python -m ruff check src tests benchmarks` → All checks passed.
+
 ## Next action
 
-F1 (V6.0): corrigir S1–S3 do ledger — TLS `verify=False` sem opt-in e sem marcação, ausência de resolução DNS na validação de URL, e `follow_redirects=True` sem revalidação por redirect — com testes adversariais e regressão. Depois F2 (dataset de 150 queries, rubrica e `dataset.lock.json`). Até lá, nenhuma superioridade global é declarada.
+F2 (V6.0): congelar 150 queries com `dataset.lock.json` e hash, rubrica 0–3, denominador fixo e
+separação tuning/holdout; depois adaptar o harness ao caminho MCP real. Até lá, nenhuma
+superioridade global é declarada.
