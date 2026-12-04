@@ -175,6 +175,7 @@ class HttpAdapter(ProviderAdapter):
 class BraveAdapter(HttpAdapter):
     name, env_key = "brave", "BRAVE_SEARCH_API_KEY"
     endpoint_env = "BRAVE_SEARCH_ENDPOINT"
+    context_endpoint_env = "BRAVE_LLM_CONTEXT_ENDPOINT"
 
     async def search(self, query: str, max_results: int) -> ProviderResponse:
         if not self.ready():
@@ -200,18 +201,36 @@ class BraveAdapter(HttpAdapter):
             data = web.get("results", []) if isinstance(web, dict) else []
             if not data and isinstance(payload, dict):
                 data = payload.get("results", [])
+            extracted = 0
+            if not data:
+                context_endpoint = os.getenv(self.context_endpoint_env) or "https://api.search.brave.com/res/v1/llm/context"
+                context_response = await client.get(
+                    context_endpoint,
+                    params={"q": query},
+                    headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
+                )
+                context_response.raise_for_status()
+                context_payload = context_response.json()
+                data = (context_payload.get("grounding", {}).get("generic", []) if isinstance(context_payload, dict) else [])
+                extracted = sum(bool(item.get("snippets")) for item in data if isinstance(item, dict))
             results = [
                 SearchResult(
                     item.get("title", ""),
                     item.get("url", item.get("link", "")),
-                    " ".join([item.get("description", ""), *item.get("extra_snippets", [])]).strip(),
+                    " ".join(
+                        [
+                            item.get("description", item.get("snippet", "")),
+                            *item.get("extra_snippets", []),
+                            *item.get("snippets", []),
+                        ]
+                    ).strip(),
                     self.name,
                     index + 1,
                 )
                 for index, item in enumerate(data[:max_results])
                 if isinstance(item, dict) and item.get("url", item.get("link", ""))
             ]
-            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted or len(results))
         except Exception as exc:
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
 

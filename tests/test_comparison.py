@@ -182,6 +182,45 @@ async def test_brave_official_web_response_shape(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_brave_uses_official_llm_context_when_web_is_empty(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, **kwargs):
+            self.calls.append(url)
+            if url.endswith("/web/search"):
+                return FakeResponse({"web": {"results": []}})
+            return FakeResponse({"grounding": {"generic": [{"title": "Context", "url": "https://brave.com/context", "snippets": ["grounded"]}]}})
+
+    fake = FakeClient()
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-brave")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: fake)
+    brave = await BraveAdapter().search("query", 1)
+    assert brave.status == "ok"
+    assert brave.results[0].url == "https://brave.com/context"
+    assert brave.extracted_count == 1
+
+
+@pytest.mark.asyncio
 async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):
     from benchmarks import comparison
 
