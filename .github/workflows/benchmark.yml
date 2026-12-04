@@ -3,6 +3,7 @@ name: Searchlight reproducible benchmark
 on:
   push:
     branches: [master]
+  pull_request:
   workflow_dispatch:
     inputs:
       run_external:
