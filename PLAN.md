@@ -103,8 +103,15 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Execução real: 150 queries, K=5, 1 repetição → 150/150 `ok`, disponibilidade 1,0, P@5 0,1907, NDCG@5 0,4577, latência média 4246,1 ms, `winner_claimable=false` (`benchmark-report-v6-searchlight.json`).
 - Relevância provisória: sem dois anotadores independentes, o gate de ranking continua bloqueado.
 
+## V6.0 — F3a retrieval (em andamento, 2026-12-04)
+
+- Pipeline comum em `processing/pipeline.py` (`deduplicate → filter → rerank → boost`) usado por `web_search`, `web_search_structured` e `web_search_and_read`; dedup agora canonicaliza URL (case, fragmento, barra final, porta padrão).
+- Ablação em `benchmarks/ablation.py` sobre o dataset travado (mesmo pool de candidatos por query): `raw`, `dedup`, `dedup_filter`, `full`.
+- Resultado no holdout `doc_lookup` (16 queries, K=5): `raw` P@5 0,3625 / MRR 0,7292; `dedup` 0,2750 / 0,7292; `full` 0,2125 / 0,4278 — o pipeline atual **piora** o ranking.
+- Achados S10 (rerank degrada `doc_lookup`) e S11 (cap de 2 por domínio remove documentos oficiais) abertos; correção deve ser medida no split `tuning` e só confirmada no holdout depois.
+
 ## Next action
 
-F3 (V6.0): mapear o pipeline público (search → dedup → RRF/BM25 → rerank → chunk → resposta
-extrativa), medir baseline e ablação no dataset V6 com o holdout intocado, sem declarar metas
-antes de medir. Até lá, nenhuma superioridade global é declarada.
+F3b (V6.0): diagnosticar S10/S11 no split `tuning`, corrigir o rerank e o cap por categoria,
+adicionar chunks + resposta extrativa com evidência, e só então confirmar no holdout. Até lá,
+F3 permanece IN_PROGRESS e nenhuma superioridade global é declarada.
