@@ -171,11 +171,34 @@ class TestQualityReport:
 
 class TestSSLRetry:
     @pytest.mark.asyncio
-    async def test_fetch_ssl_fallback_on_verification_error(self):
-        """Should retry with verify=False on SSLCertVerificationError."""
+    async def test_fetch_refuses_insecure_fallback_by_default(self, monkeypatch):
+        """An SSL failure must surface unless the operator opts into insecure TLS."""
         import ssl
         from unittest.mock import patch
 
+        monkeypatch.delenv("SEARCHLIGHT_ALLOW_INSECURE_TLS", raising=False)
+        verifies = []
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None):
+            verifies.append(verify)
+            raise ssl.SSLCertVerificationError(0, "certificate verify failed")
+
+        with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
+            from searchlight.reader.fetcher import fetch_page
+
+            with pytest.raises(ssl.SSLCertVerificationError):
+                await fetch_page("https://example.com")
+
+        assert len(verifies) == 1
+        assert verifies[0] is not False
+
+    @pytest.mark.asyncio
+    async def test_fetch_insecure_fallback_when_opted_in(self, monkeypatch):
+        """The explicit opt-in retries without verification and marks the page."""
+        import ssl
+        from unittest.mock import patch
+
+        monkeypatch.setenv("SEARCHLIGHT_ALLOW_INSECURE_TLS", "true")
         call_count = 0
 
         async def mock_do_fetch(url, timeout, verify, proxy=None):
@@ -192,8 +215,10 @@ class TestSSLRetry:
         with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
             from searchlight.reader.fetcher import fetch_page
             result = await fetch_page("https://example.com")
-            assert result.status_code == 200
-            assert call_count == 2
+
+        assert result.status_code == 200
+        assert result.tls_verified is False
+        assert call_count == 2
 
     @pytest.mark.asyncio
     async def test_fetch_no_retry_on_non_ssl_error(self):

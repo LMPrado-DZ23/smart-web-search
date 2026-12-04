@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import os
 import ssl
 import time
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ class FetchedPage:
     html: str
     encoding: str = "utf-8"
     elapsed_ms: int = 0
+    tls_verified: bool = True
 
     @property
     def is_success(self) -> bool:
@@ -106,6 +108,48 @@ def is_safe_public_url(url: str, *, allow_onion: bool = False) -> bool:
         return False
 
 
+ALLOW_INSECURE_TLS_ENV = "SEARCHLIGHT_ALLOW_INSECURE_TLS"
+
+
+def insecure_tls_allowed() -> bool:
+    """Return whether the operator explicitly opted into unverified TLS."""
+    return os.environ.get(ALLOW_INSECURE_TLS_ENV, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _host_label(url: str) -> str:
+    return urlparse(url).hostname or "<unknown>"
+
+
+async def _retry_without_verification(
+    url: str,
+    timeout: float,
+    proxy: str | None,
+    cause: BaseException,
+) -> FetchedPage:
+    host = _host_label(url)
+    if not insecure_tls_allowed():
+        logger.warning(
+            "TLS verification failed for %s; refusing insecure fallback "
+            "(set %s=true to opt in)",
+            host,
+            ALLOW_INSECURE_TLS_ENV,
+        )
+        raise cause
+    logger.warning(
+        "TLS verification failed for %s; retrying without verification because %s=true",
+        host,
+        ALLOW_INSECURE_TLS_ENV,
+    )
+    page = await _do_fetch(url, timeout, verify=False, proxy=proxy)
+    page.tls_verified = False
+    return page
+
+
 async def fetch_page(
     url: str,
     timeout: float = DEFAULT_TIMEOUT,
@@ -113,10 +157,12 @@ async def fetch_page(
     proxy: str | None = None,
     allow_onion: bool = False,
 ) -> FetchedPage:
-    """Fetch a web page with SSL progressive degradation.
+    """Fetch a web page with verified TLS by default.
 
-    Primary: certifi CA bundle (comprehensive intermediate certs).
-    Fallback: verify=False on SSL errors (including httpx-wrapped variants).
+    Primary: certifi CA bundle (comprehensive intermediate certs). An SSL
+    verification failure is surfaced as an error; the insecure fallback runs
+    only when ``SEARCHLIGHT_ALLOW_INSECURE_TLS=true`` is explicitly set, and the
+    returned page then records ``tls_verified=False``.
     """
     if not is_safe_public_url(url, allow_onion=allow_onion):
         raise ValueError("Refusing non-public or non-HTTP(S) URL")
@@ -124,14 +170,12 @@ async def fetch_page(
         raise ValueError("Onion URLs require an explicit Tor proxy")
     try:
         return await _do_fetch(url, timeout, verify=certifi.where(), proxy=proxy)
-    except (ssl.SSLCertVerificationError, ssl.SSLError):
-        logger.warning(f"SSL verification failed for {url}, retrying without verification")
-        return await _do_fetch(url, timeout, verify=False, proxy=proxy)
-    except httpx.ConnectError as e:
-        if _is_ssl_error(e):
-            logger.warning(f"SSL verification failed for {url} (via httpx), retrying without verification")
-            return await _do_fetch(url, timeout, verify=False, proxy=proxy)
-        raise
+    except (ssl.SSLCertVerificationError, ssl.SSLError) as exc:
+        return await _retry_without_verification(url, timeout, proxy, exc)
+    except httpx.ConnectError as exc:
+        if not _is_ssl_error(exc):
+            raise
+        return await _retry_without_verification(url, timeout, proxy, exc)
 
 
 async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) -> FetchedPage:

@@ -358,8 +358,14 @@ SEARCHLIGHT_CACHE_TTL=24           # Cache TTL in hours
 SEARCHLIGHT_CACHE_MAX_SIZE=100     # Max cache size in MB
 SEARCHLIGHT_MAX_CONTENT=10000      # Max content length in chars
 SEARCHLIGHT_TIMEOUT=15             # HTTP timeout in seconds
+SEARCHLIGHT_ALLOW_INSECURE_TLS=false  # Opt-in to unverified TLS on certificate failure
 SEARCHLIGHT_VERBOSE=true           # Enable debug logging
 ```
+
+TLS certificates are verified by default. When a certificate fails, `web_read`
+returns an error rather than silently downloading unverified content. Setting
+`SEARCHLIGHT_ALLOW_INSECURE_TLS=true` enables the fallback explicitly, and the
+fetch result is marked with `tls_verified=false` so callers can see the downgrade.
 
 ### Optional Tor / onion support
 
