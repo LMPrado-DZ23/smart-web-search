@@ -113,3 +113,34 @@ class TestValidationFailsClosed:
         data, lock = load_locked_queries(path)
         assert len(data) == 1
         assert lock == {}
+
+
+class TestHarnessIntegration:
+    def test_harness_loads_the_locked_dataset(self):
+        from benchmarks.benchmark_compare import load_queries
+
+        queries = load_queries(DATASET)
+        assert len(queries) == 150
+        assert queries[0].id == "q001"
+        assert queries[-1].id == "q150"
+
+    def test_harness_fails_closed_when_locked_dataset_changes(self, tmp_path):
+        from benchmarks.benchmark_compare import load_queries
+
+        entries = [
+            _entry(
+                id=f"{category}-{index}",
+                category=category,
+                query=f"{category} query {index}",
+            )
+            for category, count in CATEGORY_QUOTAS.items()
+            for index in range(count)
+        ]
+        path = _write_dataset(tmp_path, entries)
+        _lock(tmp_path, path, CATEGORY_QUOTAS)
+        assert len(load_queries(path)) == 150
+
+        entries[0]["query"] = "changed"
+        path.write_text(json.dumps(entries), encoding="utf-8")
+        with pytest.raises(DatasetError, match="hash"):
+            load_queries(path)
