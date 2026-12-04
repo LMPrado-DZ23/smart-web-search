@@ -242,3 +242,13 @@ provisória (kappa pendente), então o gate de ranking segue bloqueado.
 Próxima ação: **F3** — mapear o pipeline público (search → dedup → RRF/BM25 → rerank → chunk →
 resposta extrativa), medir o baseline e a ablação no dataset V6 com o holdout intocado, sem
 declarar metas antes de medir.
+
+## 13. Publicação (autorizada em 2026-12-04)
+
+- Branch `feat/searchlight-next` publicado em `origin` (HEAD `c59aedc`), 16 commits à frente de `master`.
+- PR #1 aberto contra `master`: https://github.com/LMPrado-DZ23/smart-web-search/pull/1
+- CI do PR: run `47245031057` -> `completed/success` (`verify-and-benchmark`); `external-authorized-matrix` pulado por exigir dispatch manual.
+- Workflow passou a rodar em `pull_request` (commit `c59aedc`), sem disparar a matriz externa.
+- `master` segue em `21d4e75`; nenhum release, tag ou deploy publicado.
+
+EVIDENCE: gh run view 47245031057 --json status,conclusion -> completed/success (docs/EXECUTION_STATE.md)
