@@ -27,6 +27,19 @@ class TestFetcher:
         assert is_safe_public_url("http://localhost/admin") is False
         assert is_safe_public_url("https://example.com") is True
 
+    def test_adversarial_schemes_are_rejected(self):
+        for url in (
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,<b>x</b>",
+            "ftp://example.com/x",
+        ):
+            assert is_safe_public_url(url) is False
+
+    def test_userinfo_cannot_smuggle_a_metadata_address(self):
+        assert is_safe_public_url("https://example.com@169.254.169.254/") is False
+        assert is_safe_public_url("https://169.254.169.254@example.com/") is True
+
     def test_fetched_page_properties(self):
         page = FetchedPage(url="https://example.com", status_code=200, content_type="text/html", html="<p>hi</p>")
         assert page.is_success is True
@@ -379,6 +392,22 @@ class TestSsrfAndRedirects:
             await module.fetch_page("https://public.example")
 
         assert calls == ["https://public.example"]
+
+    @pytest.mark.asyncio
+    async def test_redirect_to_non_http_scheme_is_rejected(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            return self._page(url, status=302, location="file:///etc/passwd")
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+
+        with pytest.raises(ValueError, match="non-public"):
+            await module.fetch_page("https://public.example")
 
     @pytest.mark.asyncio
     async def test_redirect_to_public_host_is_followed_and_revalidated(self, monkeypatch):
