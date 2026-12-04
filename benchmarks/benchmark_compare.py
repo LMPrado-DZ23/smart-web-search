@@ -27,6 +27,7 @@ from pathlib import Path
 MIN_REPEATS_FOR_WINNER = 3
 
 try:
+    from benchmarks.benchmark_dataset import load_locked_queries
     from benchmarks.comparison import (
         BenchmarkQuery,
         adapters,
@@ -35,6 +36,7 @@ try:
         valid_plan_label,
     )
 except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
+    from benchmark_dataset import load_locked_queries
     from comparison import (
         BenchmarkQuery,
         adapters,
@@ -45,7 +47,7 @@ except ModuleNotFoundError:  # direct ``python benchmarks/benchmark_compare.py``
 
 
 def load_queries(path: Path) -> list[BenchmarkQuery]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data, _lock = load_locked_queries(path)
     return [BenchmarkQuery(item["id"], item["language"], item["query"], tuple(item["relevant_domains"])) for item in data]
 
 
