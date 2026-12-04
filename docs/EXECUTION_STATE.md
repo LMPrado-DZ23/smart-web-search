@@ -143,8 +143,9 @@ EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchma
 | S7 | **Corrigido em `950dcc1`**: a chave de cache de `web_read` omitia `mode` (uma leitura `full` era devolvida a um pedido `preview`) e usava a URL crua | `src/searchlight/server.py` (`normalize_cache_url(...)`, `mode=mode`); `tests/test_cache.py::TestCacheUrlNormalization` (6 testes) | P1 | F1 |
 | S8 | **Corrigido em `66d94bb`**: o boost de fonte casava por substring, então `evil-anthropic.com` recebia o boost de `anthropic.com` | `sites_library._domain_matches` (host exato ou subdomínio real, sem substring); teste de domínio sósia | P1 | F1 |
 | S9 | **Corrigido em `66d94bb`**: domínio auto-aprendido por qualidade de extração era gravado com `boost=true`, confundindo qualidade de extração com credibilidade | `_auto_add_domain` grava `boost=false`; teste dedicado | P1 | F1 |
-| S10 | **Aberto**: o pipeline atual (dedup+filter+rerank) piora o ranking no holdout `doc_lookup`: P@5 0,2125 e MRR 0,4278 contra 0,3625 e 0,7292 do `raw` | `benchmark-ablation-v6.json` (16 queries, K=5) | P1 (qualidade) | F3 |
-| S11 | **Aberto**: o cap de 2 resultados por domínio remove documentos relevantes do mesmo domínio oficial em consultas `doc_lookup` (P@5 cai de 0,3625 para 0,2750 só com dedup) | `benchmark-ablation-v6.json` | P2 (qualidade) | F3 |
+| S10 | **Mitigado em `64900c9`**: o pipeline piorava `doc_lookup` porque o rerank por sobreposição promovia páginas que repetem a query. Consultas de documentação agora usam `DOC_OPTIONS` (sem rerank, cap 10). Tuning: full 0,2417 → intent 0,4167 (P@5) e MRR 0,5386 → 0,8139; holdout: 0,2250 → 0,3250 e 0,5611 → 0,6632. Residual vem do `filter` | `benchmark-ablation-tuning-doc_lookup.json`, `benchmark-ablation-v6.json` | P1 (qualidade) | F3 |
+| S11 | **Mitigado em `64900c9`**: cap de 2 por domínio removia documentos oficiais; `deduplicate(max_per_domain=...)` e `DOC_OPTIONS.max_per_domain=10` | `tests/test_pipeline.py`; ablação acima | P2 (qualidade) | F3 |
+| S12 | **Corrigido em `64900c9`**: a métrica de ablação contava a mesma página duas vezes como dois acertos, inflando o `raw`; agora as URLs são canonicalizadas antes do score | `benchmarks/ablation.py::_unique_canonical`; teste dedicado | P2 (método) | F3 |
 
 Estes achados foram lidos no código nesta rodada, não inferidos de relatório antigo.
 
@@ -155,7 +156,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
 | F1 | Segurança (TLS, SSRF, cache, segredos) | **PASS** | S1–S3 e S6–S9 corrigidos e testados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`, `66d94bb`, `0714efb`); 175 passed; `verify=False` só no caminho opt-in; secret scan sem segredo real; corpus em `docs/adversarial-corpus.md` |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | **PASS** | dataset de 150 queries com lock verificado (sha256 `932d6374…`), split 90/60, rubrica 0–3 congelada; harness carrega o dataset travado e falha fechado em drift; relatório cru com 150/150 `ok`; relevância permanece provisória (kappa pendente) e bloqueia o gate de ranking |
-| F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | **IN_PROGRESS** | pipeline comum e dedup canônico (`9cebc41`); ablação `679e559` revelou regressão de ranking (S10/S11); chunks, resposta extrativa e correção do rerank pendentes (F3b) |
+| F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | **IN_PROGRESS** | pipeline comum + dedup canônico (`9cebc41`); mitigação por intenção (`64900c9`) medida em tuning e holdout; **meta P@5 ≥ 0,70 não atingida** (holdout 0,3250 com relevância provisória); chunks, resposta extrativa e ajuste do filtro pendentes |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
 | F5 | FREE_ONLY (motores e verticais) | **IN_PROGRESS** | P1-1/P1-2 bloqueados; P1-3 `NOT_CONFIGURED` |
 | F6 | ACESSO (F6-CORE obrigatório) | NOT_STARTED | módulo `access/` ausente |
@@ -200,6 +201,9 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight ... --queries benchmarks/datasets/v6/queries.json -> 150/150 ok, availability 1.0, P@5 0.1907, R@5 0.5267, NDCG 0.4577, latência média 4246.1 ms, winner_claimable=false (benchmark-report-v6-searchlight.json)`
 - `EVIDENCE: pytest -q --basetemp -> 196 passed; ruff All checks passed (tests/test_pipeline.py, tests/test_ablation.py)`
 - `EVIDENCE: python benchmarks/ablation.py --category doc_lookup --split holdout -> raw P@5 0.3625 / MRR 0.7292; dedup 0.2750 / 0.7292; full 0.2125 / 0.4278; 16 queries (benchmark-ablation-v6.json)`
+- `EVIDENCE: pytest -q --basetemp -> 198 passed; ruff All checks passed (commit 64900c9)`
+- `EVIDENCE: ablation tuning doc_lookup -> raw 0.4583/0.9097; full 0.2417/0.5386; intent 0.4167/0.8139 (benchmark-ablation-tuning-doc_lookup.json)`
+- `EVIDENCE: ablation holdout doc_lookup (pós-correção, URLs canônicas) -> raw 0.3500/0.7500; full 0.2250/0.5611; intent 0.3250/0.6632 (benchmark-ablation-v6.json)`
 
 ## 10. Riscos e bloqueios
 
@@ -221,13 +225,14 @@ Nenhum item MUST foi rebaixado nesta rodada.
 6. **Ambiente de teste (host)** — `%TEMP%\pytest-of-lmpra\pytest-current` é um symlink quebrado
    com ACL que nega acesso; os testes passam, mas o pytest falha no cleanup final. Neste host,
    rodar com `--basetemp="$env:TEMP\sl-pytest-base"`. Não afeta o CI Linux.
-7. **Regressão de ranking (S10/S11)** — o pipeline atual piora P@5/MRR contra o pool bruto em
-   `doc_lookup`; a ablação usou o holdout uma única vez para diagnóstico. Qualquer correção deve
-   ser medida no split `tuning` e o holdout só confirma depois; não tunar no holdout.
+7. **Regressão de ranking (S10/S11)** — mitigada por intenção (`64900c9`), mas o intent ainda
+   fica abaixo do pool bruto (holdout P@5 0,3250 vs 0,3500; MRR 0,6632 vs 0,7500), por causa do
+   `filter`. A meta bloqueante P@5 ≥ 0,70 em `doc_lookup` **não foi atingida** e a relevância é
+   provisória; não declarar atendimento de meta.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 21 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c, 3 em F2, 2 de publicação/CI, 3 em F3a); limite de 3 por sub-fase respeitado.
+- Commits funcionais: 23 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c, 3 em F2, 2 de publicação/CI, 3 em F3a, 2 em F3b + 1 de evidência); limite de 3 por sub-fase respeitado.
 - Ciclos de correção: 1 de 3 em F0; 1 em F1a; 0 nas demais.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
 - Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
@@ -244,14 +249,14 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-**F3a concluída**: pipeline comum (`postprocess`) usado pelas três rotas de busca, dedup
-canônico e ablação de 4 variantes no holdout `doc_lookup`. A ablação revelou regressão real:
-`full` (dedup+filter+rerank) tem P@5 0,2125 e MRR 0,4278, contra 0,3625 e 0,7292 do pool bruto.
+**F3b parcial**: política por intenção medida — tuning `full` 0,2417 → `intent` 0,4167 (P@5) e
+MRR 0,5386 → 0,8139; holdout 0,2250 → 0,3250 e 0,5611 → 0,6632. A meta P@5 ≥ 0,70 continua
+**não atingida**.
 
-Próxima ação: **F3b** — diagnosticar S10/S11 no split `tuning` (o rerank por sobreposição piora
-`doc_lookup`; o cap de 2 por domínio remove documentos oficiais relevantes), corrigir com opção
-por categoria, adicionar chunks + resposta extrativa com evidência e só então confirmar no
-holdout. Não tunar no holdout.
+Próxima ação: **F3c** — reduzir a perda residual do `filter` em consultas de documentação,
+implementar chunks + resposta extrativa com evidência (`web_answer` só depois de pronto) e
+repetir a medição no tuning. O gate de meta permanece bloqueado por relevância provisória e
+P@5 0,3250.
 
 ## 13. Publicação (autorizada em 2026-12-04)
 

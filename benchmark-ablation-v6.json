@@ -1,7 +1,7 @@
 {
   "schema": "searchlight-ablation/1",
-  "generated_at": "2026-12-04T01:42:21+00:00",
-  "git_commit": "9cebc418ae4d5dda689c3196b7bfa6b5f08dc84b",
+  "generated_at": "2026-12-04T01:48:21+00:00",
+  "git_commit": "64900c90f7c6c5286d41a4d71a6981c1e1d0981e",
   "dataset": "C:\\Users\\lmpra\\Documents\\Codex\\2026-12-03\\https-github-com-lmprado-dz23-smart\\work\\github-sync\\benchmarks\\datasets\\v6\\queries.json",
   "dataset_sha256": "932d63741377140bb470fc2ae11752494a35b893940a17b311f7104dd849906e",
   "category": "doc_lookup",
@@ -18,27 +18,33 @@
   "max_results": 10,
   "summary": {
     "raw": {
-      "mean_precision_at_k": 0.3625,
-      "mean_reciprocal_rank": 0.7292,
+      "mean_precision_at_k": 0.35,
+      "mean_reciprocal_rank": 0.75,
       "mean_results": 10.0,
       "queries_with_relevant": 13
     },
     "dedup": {
       "mean_precision_at_k": 0.275,
-      "mean_reciprocal_rank": 0.7292,
-      "mean_results": 9.19,
+      "mean_reciprocal_rank": 0.75,
+      "mean_results": 9.12,
       "queries_with_relevant": 13
     },
     "dedup_filter": {
       "mean_precision_at_k": 0.275,
-      "mean_reciprocal_rank": 0.7292,
-      "mean_results": 9.06,
+      "mean_reciprocal_rank": 0.75,
+      "mean_results": 9.0,
       "queries_with_relevant": 13
     },
     "full": {
-      "mean_precision_at_k": 0.2125,
-      "mean_reciprocal_rank": 0.4278,
-      "mean_results": 9.06,
+      "mean_precision_at_k": 0.225,
+      "mean_reciprocal_rank": 0.5611,
+      "mean_results": 9.0,
+      "queries_with_relevant": 13
+    },
+    "intent": {
+      "mean_precision_at_k": 0.325,
+      "mean_reciprocal_rank": 0.6632,
+      "mean_results": 9.81,
       "queries_with_relevant": 13
     }
   },
@@ -52,24 +58,35 @@
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 0.5,
           "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 9,
+          "returned": 9,
           "candidates": 10
         }
       }
@@ -80,27 +97,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 0.6,
-          "reciprocal_rank": 1.0,
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
-          "reciprocal_rank": 1.0,
+          "reciprocal_rank": 0.5,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
-          "reciprocal_rank": 1.0,
+          "reciprocal_rank": 0.5,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.2,
+          "reciprocal_rank": 0.5,
           "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 9,
+          "returned": 9,
           "candidates": 10
         }
       }
@@ -114,24 +142,35 @@
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -145,24 +184,35 @@
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 8,
+          "returned": 8,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 9,
+          "returned": 9,
           "candidates": 10
         }
       }
@@ -176,24 +226,35 @@
           "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.1111,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.1111,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -204,27 +265,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.2,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -236,26 +308,37 @@
       "variants": {
         "raw": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.2,
+          "reciprocal_rank": 0.3333,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -266,27 +349,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 0.2,
+          "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
-          "precision_at_k": 0.2,
+          "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
-          "precision_at_k": 0.2,
+          "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
-          "precision_at_k": 0.2,
-          "reciprocal_rank": 0.25,
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -300,24 +394,35 @@
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.5,
+          "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -328,27 +433,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 1.0,
+          "precision_at_k": 0.6,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 7,
+          "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 7,
+          "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "full": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
           "reciprocal_rank": 1.0,
-          "results": 7,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -362,24 +478,35 @@
           "precision_at_k": 0.6,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.4,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 1.0,
           "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -393,24 +520,35 @@
           "precision_at_k": 0.6,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 6,
+          "results": 7,
+          "returned": 7,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 6,
+          "results": 7,
+          "returned": 7,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 6,
+          "results": 7,
+          "returned": 7,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -421,27 +559,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 0.4,
+          "precision_at_k": 0.6,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 9,
+          "results": 8,
+          "returned": 8,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 9,
+          "results": 8,
+          "returned": 8,
           "candidates": 10
         },
         "full": {
-          "precision_at_k": 0.2,
-          "reciprocal_rank": 0.5,
-          "results": 9,
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -452,27 +601,38 @@
       "split": "holdout",
       "variants": {
         "raw": {
-          "precision_at_k": 0.6,
+          "precision_at_k": 0.8,
           "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 9,
+          "results": 6,
+          "returned": 6,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 9,
+          "results": 6,
+          "returned": 6,
           "candidates": 10
         },
         "full": {
-          "precision_at_k": 0.2,
+          "precision_at_k": 0.4,
           "reciprocal_rank": 1.0,
-          "results": 9,
+          "results": 6,
+          "returned": 6,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -486,24 +646,35 @@
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.0,
           "reciprocal_rank": 0.0,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }
@@ -515,26 +686,37 @@
       "variants": {
         "raw": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 0.5,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 0.5,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "dedup_filter": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.3333,
+          "reciprocal_rank": 0.5,
           "results": 10,
+          "returned": 10,
           "candidates": 10
         },
         "full": {
           "precision_at_k": 0.2,
-          "reciprocal_rank": 0.25,
+          "reciprocal_rank": 1.0,
           "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
           "candidates": 10
         }
       }

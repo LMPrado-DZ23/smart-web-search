@@ -1,0 +1,1061 @@
+{
+  "schema": "searchlight-ablation/1",
+  "generated_at": "2026-12-04T01:47:53+00:00",
+  "git_commit": "22f9a81af222c50759a556b8218c8a7200a0a626",
+  "dataset": "C:\\Users\\lmpra\\Documents\\Codex\\2026-12-03\\https-github-com-lmprado-dz23-smart\\work\\github-sync\\benchmarks\\datasets\\v6\\queries.json",
+  "dataset_sha256": "932d63741377140bb470fc2ae11752494a35b893940a17b311f7104dd849906e",
+  "category": "doc_lookup",
+  "split": "tuning",
+  "relevance_status": "provisional",
+  "pipeline_order": [
+    "deduplicate",
+    "filter",
+    "rerank",
+    "boost"
+  ],
+  "queries": 24,
+  "k": 5,
+  "max_results": 10,
+  "summary": {
+    "raw": {
+      "mean_precision_at_k": 0.4583,
+      "mean_reciprocal_rank": 0.9097,
+      "mean_results": 10.0,
+      "queries_with_relevant": 23
+    },
+    "dedup": {
+      "mean_precision_at_k": 0.3583,
+      "mean_reciprocal_rank": 0.9097,
+      "mean_results": 9.33,
+      "queries_with_relevant": 23
+    },
+    "dedup_filter": {
+      "mean_precision_at_k": 0.3583,
+      "mean_reciprocal_rank": 0.9097,
+      "mean_results": 9.29,
+      "queries_with_relevant": 23
+    },
+    "full": {
+      "mean_precision_at_k": 0.2417,
+      "mean_reciprocal_rank": 0.5386,
+      "mean_results": 9.29,
+      "queries_with_relevant": 23
+    },
+    "intent": {
+      "mean_precision_at_k": 0.4167,
+      "mean_reciprocal_rank": 0.8139,
+      "mean_results": 9.88,
+      "queries_with_relevant": 23
+    }
+  },
+  "rows": [
+    {
+      "id": "q001",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q002",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q003",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q006",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q007",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q008",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q011",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q012",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q013",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.0,
+          "reciprocal_rank": 0.1429,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q016",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.25,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.25,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q017",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.2,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.2,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q018",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q021",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q022",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q023",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q026",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q027",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.25,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q028",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.3333,
+          "results": 8,
+          "returned": 8,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.8,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q031",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 0.5,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q032",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.25,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.25,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q033",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.5,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q036",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q037",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    },
+    {
+      "id": "q038",
+      "category": "doc_lookup",
+      "split": "tuning",
+      "variants": {
+        "raw": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        },
+        "dedup": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "dedup_filter": {
+          "precision_at_k": 0.4,
+          "reciprocal_rank": 1.0,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "full": {
+          "precision_at_k": 0.2,
+          "reciprocal_rank": 0.3333,
+          "results": 9,
+          "returned": 9,
+          "candidates": 10
+        },
+        "intent": {
+          "precision_at_k": 0.6,
+          "reciprocal_rank": 1.0,
+          "results": 10,
+          "returned": 10,
+          "candidates": 10
+        }
+      }
+    }
+  ]
+}
