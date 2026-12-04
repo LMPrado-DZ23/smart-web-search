@@ -145,6 +145,41 @@ async def test_official_firecrawl_and_kagi_response_shapes(monkeypatch):
     assert kagi.status == "ok"
     assert kagi.results[0].title == "K"
 
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient({"data": {"search": [{"title": "K v1", "url": "https://kagi.com/v1", "snippet": "content"}]}}))
+    kagi_v1 = await KagiAdapter().search("query", 1)
+    assert kagi_v1.status == "ok"
+    assert kagi_v1.results[0].title == "K v1"
+
+
+@pytest.mark.asyncio
+async def test_brave_official_web_response_shape(monkeypatch):
+    from benchmarks import comparison
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"web": {"results": [{"title": "B", "url": "https://brave.com", "description": "snippet", "extra_snippets": ["more"]}]}}
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, *args, **kwargs):
+            assert kwargs["params"]["result_filter"] == "web"
+            return FakeResponse()
+
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-brave")
+    monkeypatch.setattr(comparison.httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    brave = await BraveAdapter().search("query", 1)
+    assert brave.status == "ok"
+    assert brave.results[0].url == "https://brave.com"
+    assert "more" in brave.results[0].snippet
+
 
 @pytest.mark.asyncio
 async def test_official_serpapi_jina_and_linkup_response_shapes(monkeypatch):

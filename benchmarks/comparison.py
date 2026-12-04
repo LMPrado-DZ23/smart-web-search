@@ -183,10 +183,34 @@ class BraveAdapter(HttpAdapter):
         endpoint = self.endpoint("https://api.search.brave.com/res/v1/web/search")
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                response = await client.get(endpoint, params={"q": query, "count": max_results}, headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"})
+                response = await client.get(
+                    endpoint,
+                    params={
+                        "q": query,
+                        "count": min(max_results, 20),
+                        "result_filter": "web",
+                        "text_decorations": "false",
+                        "extra_snippets": "true",
+                    },
+                    headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
+                )
                 response.raise_for_status()
-                data = response.json().get("web", {}).get("results", [])
-            results = [SearchResult(item.get("title", ""), item.get("url", ""), item.get("description", ""), self.name, index + 1) for index, item in enumerate(data)]
+                payload = response.json()
+            web = payload.get("web", {}) if isinstance(payload, dict) else {}
+            data = web.get("results", []) if isinstance(web, dict) else []
+            if not data and isinstance(payload, dict):
+                data = payload.get("results", [])
+            results = [
+                SearchResult(
+                    item.get("title", ""),
+                    item.get("url", item.get("link", "")),
+                    " ".join([item.get("description", ""), *item.get("extra_snippets", [])]).strip(),
+                    self.name,
+                    index + 1,
+                )
+                for index, item in enumerate(data[:max_results])
+                if isinstance(item, dict) and item.get("url", item.get("link", ""))
+            ]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
@@ -455,9 +479,9 @@ class KagiAdapter(HttpAdapter):
                 )
                 response.raise_for_status()
                 payload = response.json()
-            data = payload.get("data", []) if isinstance(payload, dict) else []
+            data = payload.get("data", {}) if isinstance(payload, dict) else {}
             if isinstance(data, dict):
-                data = data.get("results", data.get("items", []))
+                data = data.get("search", data.get("results", data.get("items", [])))
             results = [
                 SearchResult(
                     item.get("title", item.get("t", "")),
