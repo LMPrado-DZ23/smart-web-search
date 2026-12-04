@@ -130,10 +130,11 @@ EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchma
 | ID | Achado | Evidência | Severidade | Fase |
 |---|---|---|---|---|
 | S1 | **Corrigido em `b2deb30`**: TLS degradava para `verify=False` sem opt-in e sem marcar o resultado; agora exige `SEARCHLIGHT_ALLOW_INSECURE_TLS=true` e devolve `tls_verified=false` quando o operador opta | `tests/test_reader.py` (2 testes de SSL); smoke `https://example.com` → 200, `tls_verified=True` | P1 | F1 |
-| S2 | Validação de URL não resolve DNS; hostname público pode resolver para IP privado/loopback | `src/searchlight/reader/fetcher.py:81-83` | P1 | F1 |
-| S3 | `follow_redirects=True` sem revalidação por redirect | `src/searchlight/reader/fetcher.py:140-147` | P1 | F1 |
+| S2 | **Corrigido em `70ca558`**: validação só olhava o literal da URL; agora `_validate_target` resolve A/AAAA via `resolve_host_addresses` e recusa qualquer endereço privado/loopback/link-local/reserved/multicast (inclusive IPv4 mapeado em IPv6) | `tests/test_reader.py::TestSsrfAndRedirects` (5 testes herméticos, sem rede) | P1 | F1 |
+| S3 | **Corrigido em `70ca558`**: `follow_redirects=True` seguia qualquer destino; agora `fetch_page` segue redirects manualmente (301/302/303/307/308), revalida cada hop com DNS e limita a 5 saltos | `tests/test_reader.py::TestSsrfAndRedirects`; live `https://httpbingo.org/redirect/2` → 200 em `/get` | P1 | F1 |
 | S4 | Módulo de acesso (Anexo H) inexistente: `src/searchlight/access/` ausente | `Test-Path src\searchlight\access` → `False` | P0 para V5.0 | F6 |
 | S5 | Falha de busca chega como `SearchError` genérico, sem classe diagnóstica (timeout/upstream/parse) | run local F0, `q05` (zh), 3187 ms | P2 | F4 |
+| S6 | Janela de DNS rebinding: o destino é resolvido e validado, mas a conexão ainda usa o hostname (o transporte resolve de novo). Anexo D exige conexão vinculada ao IP validado | `src/searchlight/reader/fetcher.py::_validate_target` + `_do_fetch` | P1 | F1 |
 
 Estes achados foram lidos no código nesta rodada, não inferidos de relatório antigo.
 
@@ -142,7 +143,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | Fase | Escopo | Status | Base da decisão |
 |---|---|---|---|
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
-| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1 corrigido e testado (`b2deb30`, 152 passed); S2 (DNS) e S3 (redirects) abertos |
+| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1/S2/S3 corrigidos (`b2deb30`, `70ca558`; 158 passed); S6 (pinning de IP contra rebinding) aberto; cache e domínios ainda não auditados |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
 | F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
@@ -177,6 +178,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: ruff/pytest pós-correção -> 151 passed (docs/EXECUTION_STATE.md:120)`
 - `EVIDENCE: commit b2deb30 -> fix(reader): require explicit opt-in for unverified TLS; 152 passed; ruff All checks passed (tests/test_reader.py:172)`
 - `EVIDENCE: fetch_page("https://example.com") -> HTTP 200, tls_verified=True (src/searchlight/reader/fetcher.py:118)`
+- `EVIDENCE: commit 70ca558 -> fix(reader): resolve DNS and revalidate every redirect; 158 passed; ruff All checks passed (tests/test_reader.py::TestSsrfAndRedirects)`
+- `EVIDENCE: fetch_page("https://httpbingo.org/redirect/2") -> 200 em https://httpbingo.org/get, tls_verified=True (src/searchlight/reader/fetcher.py)`
 
 ## 10. Riscos e bloqueios
 
@@ -185,8 +188,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
    comparativa global continua inválida.
 2. **Metadados de plano e custo** — apenas Tavily, Exa e Perplexity têm custo; o rótulo de
    plano é `0`, rejeitado pelo gate. Custo/plano reais por consulta continuam ausentes.
-3. **Segurança** — S1 corrigido em `b2deb30`; S2 (DNS) e S3 (redirects) seguem confirmados
-   no código; F1 deve fechá-los antes de qualquer release.
+3. **Segurança** — S1/S2/S3 corrigidos em `b2deb30` e `70ca558`; S6 (conexão não vinculada
+   ao IP validado, janela de rebinding) segue aberto e impede F1 PASS.
 4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
@@ -194,10 +197,10 @@ Nenhum item MUST foi rebaixado nesta rodada.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 4 (2 em F0, 2 em F1: código `b2deb30` + evidência); limite de 3 por fase respeitado.
-- Ciclos de correção: 1 de 3 em F0; 0 em F1.
+- Commits funcionais: 5 (2 em F0, 3 em F1: `b2deb30`, `70ca558` e o commit de evidência); limite de 3 por fase respeitado.
+- Ciclos de correção: 1 de 3 em F0; 1 de 3 em F1.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
-- Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (4 de 12) e por fase (2 de 3 em F0, 2 de 3 em F1).
+- Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
 
 ## 12. Comando exato de retomada
 
@@ -211,7 +214,11 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-Próxima ação: **F1** — fechar S2 (resolver DNS antes do fetch e recusar host que resolva para
-IP privado/loopback/link-local/metadata) e S3 (revalidar cada redirect antes de segui-lo),
-com testes adversariais que não usam rede real, sem alterar `master`. Só então F1 pode ser
-PASS; o gate exige zero P0/P1 no escopo.
+**Subdivisão registrada de F1** (o limite de 3 commits por fase foi atingido): F1a ficou
+concluída com S1/S2/S3 (`b2deb30`, `70ca558`, evidência). F1b herda S6 (conectar ao IP
+validado, fechando a janela de rebinding), auditoria de cache (`mode`/policy/tenant),
+domain matching, segredos/logs e corpus adversarial versionado.
+
+Próxima ação: **F1b** — implementar conexão vinculada ao IP validado (Host/SNI explícitos ou
+transporte equivalente) com teste hermético de rebinding, e auditar cache/domínios/segredos.
+Até S6 fechar, F1 permanece IN_PROGRESS e nenhum release é declarado.
