@@ -218,7 +218,7 @@ Nenhum item MUST foi rebaixado nesta rodada.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 14 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c, 3 em F2); limite de 3 por sub-fase respeitado.
+- Commits funcionais: 16 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c, 3 em F2, 2 de publicação/CI); limite de 3 por sub-fase respeitado.
 - Ciclos de correção: 1 de 3 em F0; 1 em F1a; 0 nas demais.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
 - Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
