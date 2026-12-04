@@ -66,6 +66,13 @@ def response_status(exc: Exception) -> str:
     return "error"
 
 
+def response_error(exc: Exception) -> str:
+    """Return a redacted diagnostic label without serializing response bodies."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP_{exc.response.status_code}"
+    return type(exc).__name__
+
+
 def domain_of(url: str) -> str:
     return urlsplit(url).netloc.lower().removeprefix("www.")
 
@@ -146,7 +153,7 @@ class SearchlightAdapter(ProviderAdapter):
             results = await backend.federated_search(query, max_results=max_results)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=response_error(exc))
 
 
 class HttpAdapter(ProviderAdapter):
@@ -233,7 +240,7 @@ class BraveAdapter(HttpAdapter):
             ]
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted or len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=response_error(exc))
 
 
 class TavilyAdapter(HttpAdapter):
@@ -254,7 +261,7 @@ class TavilyAdapter(HttpAdapter):
             extracted = sum(bool(item.get("raw_content")) for item in data)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=response_error(exc))
 
 
 class ExaAdapter(HttpAdapter):
@@ -275,7 +282,7 @@ class ExaAdapter(HttpAdapter):
             extracted = sum(bool(item.get("text") or item.get("highlights")) for item in data)
             return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted, len(results))
         except Exception as exc:
-            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=type(exc).__name__)
+            return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=response_error(exc))
 
 
 class SearxngAdapter(HttpAdapter):
