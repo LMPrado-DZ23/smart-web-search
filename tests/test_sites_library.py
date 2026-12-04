@@ -59,7 +59,7 @@ class TestLoadAndSave:
     def test_load_force_reload(self, temp_sites_dir):
         load_sites()
         # Modify file directly
-        data = json.loads(temp_sites_dir.read_text())
+        data = json.loads(temp_sites_dir.read_text(encoding="utf-8"))
         data["categories"]["new_cat"] = {"name": "New", "keywords": [], "sites": []}
         temp_sites_dir.write_text(json.dumps(data), encoding="utf-8")
         # Without force_reload, returns cached
@@ -85,7 +85,7 @@ class TestLoadAndSave:
         save_sites(sites)
         assert temp_sites_dir.exists()
         # File should be valid JSON
-        data = json.loads(temp_sites_dir.read_text())
+        data = json.loads(temp_sites_dir.read_text(encoding="utf-8"))
         assert data["version"] == 1
 
 
