@@ -95,8 +95,16 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Secret scan sem segredo real; casos adversariais versionados em `docs/adversarial-corpus.md`.
 - `PYTHONPATH=src python -m pytest -q` → 175 passed; `python -m ruff check src tests benchmarks` → All checks passed.
 
+## V6.0 — F2 benchmark (self-verified, 2026-12-04)
+
+- Dataset congelado de 150 queries em `benchmarks/datasets/v6/queries.json` (40 `doc_lookup`, 30 `web_general`, 25 `pt_br`, 20 `science`, 15 `news`, 10 `documents`, 10 `resilience`), split 90/60.
+- `dataset.lock.json` registra sha256, contagens, curador, proveniência e status `provisional`; o harness falha fechado quando o dataset muda sem atualizar o lock.
+- Rubrica 0–3, denominador fixo, protocolo de anotação e kappa ≥ 0,70 congelados em `docs/benchmark-rubric.md`.
+- Execução real: 150 queries, K=5, 1 repetição → 150/150 `ok`, disponibilidade 1,0, P@5 0,1907, NDCG@5 0,4577, latência média 4246,1 ms, `winner_claimable=false` (`benchmark-report-v6-searchlight.json`).
+- Relevância provisória: sem dois anotadores independentes, o gate de ranking continua bloqueado.
+
 ## Next action
 
-F2 (V6.0): congelar 150 queries com `dataset.lock.json` e hash, rubrica 0–3, denominador fixo e
-separação tuning/holdout; depois adaptar o harness ao caminho MCP real. Até lá, nenhuma
-superioridade global é declarada.
+F3 (V6.0): mapear o pipeline público (search → dedup → RRF/BM25 → rerank → chunk → resposta
+extrativa), medir baseline e ablação no dataset V6 com o holdout intocado, sem declarar metas
+antes de medir. Até lá, nenhuma superioridade global é declarada.

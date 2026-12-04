@@ -79,10 +79,13 @@ Status permitidos: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `NOT_CONFIGURED
 | P1-1 | Brave `context_fallback_HTTP_400` com zero resultados | V6.0 / F5 | dsh | contrato Brave | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 HTTP `ok`, `result_count=0`, `error=context_fallback_HTTP_400` em todas as linhas | `benchmark-report-external-11-targets-2026-12-04.json` | `21d4e75` | diagnosticar 400 do endpoint LLM Context com código sanitizado; não declarar Brave funcional |
 | P1-2 | SearXNG sem instância autorizada `?format=json` | V6.0 / F5 | dsh | instância autorizada | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 `status=error` (JSON não reconhecido) | idem | `21d4e75` | obter instância autorizada que responda JSON; até lá `NOT_CONFIGURED` |
 | P1-3 | Open-WebSearch, Agent Search, Jiro sem contrato | V6.0 / F5 | dsh | contrato oficial | **NOT_CONFIGURED** | 30/30 `not_configured` cada, com `set <VAR>_API_KEY` | idem | `21d4e75` | identificar produto/contrato oficial; sem contrato permanece `NOT_CONFIGURED` |
-| P1-4 | `winner_claimable` falso | V6.0 / F2 | dsh | cobertura + plano + custo | **IN_PROGRESS** | `winner_claimable=false`; motivo literal: “requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs” | `benchmark-baseline-v6.json` | `21d4e75` | manter gate fechado; só abrir com cobertura completa, plano real e custo por consulta |
+| P1-4 | `winner_claimable` falso | V6.0 / F2 | dsh | cobertura + plano + custo | **IN_PROGRESS** | `winner_claimable=false` no relatório V6: 150/150 `ok`, mas um provedor, 1 repetição e sem plano/custo; motivo literal: “requires full dataset, at least two complete providers, three or more repeats, explicit plans and per-query costs” | `benchmark-report-v6-searchlight.json` | `edc37e5` | manter gate fechado; só abrir com ≥2 provedores, ≥3 repetições, plano e custo reais |
 | F0-A | Baseline reproduzível congelado | V6.0 / F0 | dsh | P0-1 | **PASS** | baseline CI sem credencial 10/10 `ok`; matriz externa 330 linhas | `benchmark-baseline-v6.json`, `benchmark-report-external-11-targets-2026-12-04.json` | `21d4e75` | encerrado |
 | F0-B | Lint e suíte verdes | V6.0 / F0 | dsh | P0-2 | **PASS** | `ruff check src tests benchmarks` → `All checks passed`; `pytest -q` → 151 passed (com e sem `PYTHONUTF8`) | saída de terminal nesta rodada | working tree | repetir em cada fase |
 | F0-C | Ledger criado e atualizado | V6.0 / F0 | dsh | — | **PASS** | este arquivo | `docs/EXECUTION_STATE.md` | working tree | atualizar antes/depois de cada fase |
+| F2-A | Dataset congelado de 150 queries | V6.0 / F2 | dsh | — | **PASS** | `verify_lock` valida sha256 e quotas; 150 total, 90 tuning / 60 holdout | `benchmarks/datasets/v6/queries.json` + `dataset.lock.json` | `40f40cb` | encerrado |
+| F2-B | Rubrica, split e denominador fixo | V6.0 / F2 | dsh | F2-A | **PASS** | `docs/benchmark-rubric.md`; P@K com denominador K fixo; kappa ≥ 0,70 para validar relevância | `docs/benchmark-rubric.md` | `edc37e5` | anotação dupla pendente (gate de ranking bloqueado) |
+| F2-C | Harness no caminho real + relatório cru | V6.0 / F2 | dsh | F2-A | **PASS** | `load_queries` verifica o lock e aborta em drift; execução de 150 queries → 150/150 `ok` | `benchmark-report-v6-searchlight.json` | `edc37e5` | repetir com ≥2 provedores e 3 repetições sob autorização |
 
 ## 5. Baseline F0 congelado
 
@@ -147,7 +150,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 |---|---|---|---|
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
 | F1 | Segurança (TLS, SSRF, cache, segredos) | **PASS** | S1–S3 e S6–S9 corrigidos e testados (`b2deb30`, `70ca558`, `daff51a`, `950dcc1`, `66d94bb`, `0714efb`); 175 passed; `verify=False` só no caminho opt-in; secret scan sem segredo real; corpus em `docs/adversarial-corpus.md` |
-| F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
+| F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | **PASS** | dataset de 150 queries com lock verificado (sha256 `932d6374…`), split 90/60, rubrica 0–3 congelada; harness carrega o dataset travado e falha fechado em drift; relatório cru com 150/150 `ok`; relevância permanece provisória (kappa pendente) e bloqueia o gate de ranking |
 | F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
 | F5 | FREE_ONLY (motores e verticais) | **IN_PROGRESS** | P1-1/P1-2 bloqueados; P1-3 `NOT_CONFIGURED` |
@@ -188,6 +191,9 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: git grep verify=False -> apenas src/searchlight/reader/fetcher.py:234, dentro do caminho opt-in (src)`
 - `EVIDENCE: secret scan (git grep) -> 0 segredos reais; 3 placeholders ghp_/AKIA em tests/test_processing.py:105,111,128`
 - `EVIDENCE: commits 66d94bb, 0714efb -> 175 passed; ruff All checks passed; corpus em docs/adversarial-corpus.md`
+- `EVIDENCE: pytest tests/test_dataset.py -> 12 passed; suíte completa -> 187 passed com exit 0 usando --basetemp (tests/test_dataset.py)`
+- `EVIDENCE: lock sha256 -> 932d63741377140bb470fc2ae11752494a35b893940a17b311f7104dd849906e; run metadata dataset_sha256 prefixo 932d63741377 (benchmark-report-v6-searchlight.json)`
+- `EVIDENCE: SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight ... --queries benchmarks/datasets/v6/queries.json -> 150/150 ok, availability 1.0, P@5 0.1907, R@5 0.5267, NDCG 0.4577, latência média 4246.1 ms, winner_claimable=false (benchmark-report-v6-searchlight.json)`
 
 ## 10. Riscos e bloqueios
 
@@ -203,11 +209,17 @@ Nenhum item MUST foi rebaixado nesta rodada.
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
    ou eleve a permissão quando for necessário sincronizar.
+5. **Relevância provisória** — o dataset V6 é curadoria de um único autor. Sem dois anotadores
+   independentes com kappa ≥ 0,70, o gate de ranking permanece bloqueado e as métricas do
+   relatório V6 são diagnósticas, não alegação de qualidade.
+6. **Ambiente de teste (host)** — `%TEMP%\pytest-of-lmpra\pytest-current` é um symlink quebrado
+   com ACL que nega acesso; os testes passam, mas o pytest falha no cleanup final. Neste host,
+   rodar com `--basetemp="$env:TEMP\sl-pytest-base"`. Não afeta o CI Linux.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 11 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c); limite de 3 por sub-fase respeitado.
-- Ciclos de correção: 1 de 3 em F0; 1 em F1a; 0 em F1b; 0 em F1c.
+- Commits funcionais: 14 (2 em F0, 3 em F1a, 3 em F1b, 3 em F1c, 3 em F2); limite de 3 por sub-fase respeitado.
+- Ciclos de correção: 1 de 3 em F0; 1 em F1a; 0 nas demais.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
 - Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (5 de 12) e por fase (2 de 3 em F0, 3 de 3 em F1).
 
@@ -223,9 +235,10 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-**F1 concluída (PASS, self-verified)**: S1–S3 e S6–S9 corrigidos, secret scan sem segredo real,
-corpus adversarial versionado em `docs/adversarial-corpus.md`.
+**F2 concluída (PASS)**: dataset de 150 queries com lock verificado, rubrica/split congelados,
+harness carregando o dataset travado e relatório cru com 150/150 `ok`. A relevância continua
+provisória (kappa pendente), então o gate de ranking segue bloqueado.
 
-Próxima ação: **F2** — congelar o dataset de 150 queries com `dataset.lock.json` e hash,
-definir a rubrica 0–3 e o denominador fixo, e separar tuning/holdout antes de qualquer tuning.
-Só depois o harness do benchmark é ajustado para o caminho MCP real.
+Próxima ação: **F3** — mapear o pipeline público (search → dedup → RRF/BM25 → rerank → chunk →
+resposta extrativa), medir o baseline e a ablação no dataset V6 com o holdout intocado, sem
+declarar metas antes de medir.
