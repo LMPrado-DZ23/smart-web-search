@@ -310,6 +310,14 @@ EVIDENCE: `gh run view 47324085335` → `success`, `headSha=22dfb13`; artifact `
 
 EVIDENCE: `tests/test_providers.py` → adaptador SerpApi normaliza resultado e `qdr:w`; `PYTHONPATH=src pytest -q` → 308 passed.
 
+## V6.0 — CI remoto após SerpApi — self-verified, 2026-12-04
+
+- Workflow `47325518069` executou no commit `2838ce0` e concluiu com sucesso após a promoção do SerpApi.
+- Artifact confirmou ablação SearXNG `intent P@5=0,7250`, MRR `0,9271` em 16 consultas; F6 p95 `0,1747 ms`, dentro do orçamento.
+- O README remoto e o wheel/CLI/Docker/SBOM continuam aprovados; a matriz externa licenciada permanece opt-in e não foi executada com chaves reais nesta rodada.
+
+EVIDENCE: `gh run view 47325518069` → `success`, `headSha=2838ce0`; artifacts → `intent P@5=0,7250`, `F6 p95=0,1747 ms`.
+
 ## V6.0 — catálogo documental global ampliado (self-verified, 2026-12-04)
 
 - `DOC_SITE_HINTS` agora cobre Python, NumPy, pandas, Go, Node.js, Rust, TypeScript, React, Docker, Kubernetes, Git, PostgreSQL, SQLite, Redis, OpenAPI, JSON Schema, RFC, WCAG, NIST e GDPR.

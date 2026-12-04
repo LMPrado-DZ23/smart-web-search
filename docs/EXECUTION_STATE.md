@@ -495,6 +495,13 @@ EVIDENCE: `gh run view 47324085335` → `success`; artifacts baixados e validado
 
 EVIDENCE: `tests/test_providers.py` → SerpApi `organic_results` normalizado; `pytest -q` → 308 passed.
 
+## 35. CI remoto após SerpApi — codex em 2026-12-04
+
+- Run `47325518069` no commit `2838ce0` concluiu com sucesso.
+- Artifact remoto: `intent P@5=0,7250`, MRR `0,9271`, 16 consultas; F6 p95 `0,1747 ms` dentro do orçamento.
+
+EVIDENCE: `gh run view 47325518069` → `success`; artifacts baixados e validados localmente.
+
 ## 32. Template seguro de ambiente — codex em 2026-12-04
 
 - `.env.example` documenta todos os adaptadores e configurações opcionais sem valores de chaves.
