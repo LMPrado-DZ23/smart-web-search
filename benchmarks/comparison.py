@@ -209,18 +209,22 @@ class BraveAdapter(HttpAdapter):
             if not data and isinstance(payload, dict):
                 data = payload.get("results", [])
             extracted = 0
+            fallback_error = None
             if not data:
                 context_endpoint = os.getenv(self.context_endpoint_env) or "https://api.search.brave.com/res/v1/llm/context"
-                async with httpx.AsyncClient(timeout=60) as context_client:
-                    context_response = await context_client.get(
-                        context_endpoint,
-                        params={"q": query},
-                        headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
-                    )
-                context_response.raise_for_status()
-                context_payload = context_response.json()
-                data = (context_payload.get("grounding", {}).get("generic", []) if isinstance(context_payload, dict) else [])
-                extracted = sum(bool(item.get("snippets")) for item in data if isinstance(item, dict))
+                try:
+                    async with httpx.AsyncClient(timeout=60) as context_client:
+                        context_response = await context_client.get(
+                            context_endpoint,
+                            params={"q": query},
+                            headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
+                        )
+                        context_response.raise_for_status()
+                        context_payload = context_response.json()
+                    data = (context_payload.get("grounding", {}).get("generic", []) if isinstance(context_payload, dict) else [])
+                    extracted = sum(bool(item.get("snippets")) for item in data if isinstance(item, dict))
+                except Exception as exc:
+                    fallback_error = f"context_fallback_{response_error(exc)}"
             results = [
                 SearchResult(
                     item.get("title", ""),
@@ -238,7 +242,7 @@ class BraveAdapter(HttpAdapter):
                 for index, item in enumerate(data[:max_results])
                 if isinstance(item, dict) and item.get("url", item.get("link", ""))
             ]
-            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted or len(results))
+            return ProviderResponse(self.name, "ok", results, int((time.monotonic() - started) * 1000), extracted or len(results), error=fallback_error)
         except Exception as exc:
             return ProviderResponse(self.name, response_status(exc), [], int((time.monotonic() - started) * 1000), error=response_error(exc))
 
