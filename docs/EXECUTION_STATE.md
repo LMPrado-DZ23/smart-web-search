@@ -75,7 +75,7 @@ Status permitidos: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `NOT_CONFIGURED
 | ID | Item | Release / Fase | Dono | Dependência | Status | Teste / verificação | Artefato | SHA | Próximo passo |
 |---|---|---|---|---|---|---|---|---|---|
 | P0-1 | Workflow `47235859069` em estado desconhecido | V6.0 / F0 | dsh | — | **PASS** | `gh run view 47235859069 --json status,conclusion,jobs` → `completed/success`, 2 jobs `success` | relatório externo e baseline CI baixados | `21d4e75` | encerrado |
-| P0-2 | Encoding UTF-8 em `tests/test_sites_library.py` | V6.0 / F0 | dsh | — | **PASS** | sem `PYTHONUTF8`: 2 failed/149 passed antes; 151 passed depois; com `PYTHONUTF8=1`: 151 passed | `tests/test_sites_library.py:62,88` | commit `fix(tests)` | encerrado |
+| P0-2 | Encoding UTF-8 em `tests/test_sites_library.py` | V6.0 / F0 | dsh | — | **PASS** | sem `PYTHONUTF8`: 2 failed/149 passed antes; 151 passed depois; com `PYTHONUTF8=1`: 151 passed | `tests/test_sites_library.py:62,88` | `b6828d2` | encerrado |
 | P1-1 | Brave `context_fallback_HTTP_400` com zero resultados | V6.0 / F5 | dsh | contrato Brave | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 HTTP `ok`, `result_count=0`, `error=context_fallback_HTTP_400` em todas as linhas | `benchmark-report-external-11-targets-2026-12-04.json` | `21d4e75` | diagnosticar 400 do endpoint LLM Context com código sanitizado; não declarar Brave funcional |
 | P1-2 | SearXNG sem instância autorizada `?format=json` | V6.0 / F5 | dsh | instância autorizada | **BLOCKED_BY_EXTERNAL_DEPENDENCY** | 30/30 `status=error` (JSON não reconhecido) | idem | `21d4e75` | obter instância autorizada que responda JSON; até lá `NOT_CONFIGURED` |
 | P1-3 | Open-WebSearch, Agent Search, Jiro sem contrato | V6.0 / F5 | dsh | contrato oficial | **NOT_CONFIGURED** | 30/30 `not_configured` cada, com `set <VAR>_API_KEY` | idem | `21d4e75` | identificar produto/contrato oficial; sem contrato permanece `NOT_CONFIGURED` |
@@ -129,7 +129,7 @@ EVIDENCE: `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchma
 
 | ID | Achado | Evidência | Severidade | Fase |
 |---|---|---|---|---|
-| S1 | TLS degrada para `verify=False` sem opt-in e sem marcar o resultado | `src/searchlight/reader/fetcher.py:119,129,133` | P1 | F1 |
+| S1 | **Corrigido em `b2deb30`**: TLS degradava para `verify=False` sem opt-in e sem marcar o resultado; agora exige `SEARCHLIGHT_ALLOW_INSECURE_TLS=true` e devolve `tls_verified=false` quando o operador opta | `tests/test_reader.py` (2 testes de SSL); smoke `https://example.com` → 200, `tls_verified=True` | P1 | F1 |
 | S2 | Validação de URL não resolve DNS; hostname público pode resolver para IP privado/loopback | `src/searchlight/reader/fetcher.py:81-83` | P1 | F1 |
 | S3 | `follow_redirects=True` sem revalidação por redirect | `src/searchlight/reader/fetcher.py:140-147` | P1 | F1 |
 | S4 | Módulo de acesso (Anexo H) inexistente: `src/searchlight/access/` ausente | `Test-Path src\searchlight\access` → `False` | P0 para V5.0 | F6 |
@@ -142,7 +142,7 @@ Estes achados foram lidos no código nesta rodada, não inferidos de relatório 
 | Fase | Escopo | Status | Base da decisão |
 |---|---|---|---|
 | F0 | Baseline e estabilização | **PASS** | workflow conhecido; P0-2 corrigido; lint/suíte verdes; baseline congelado; ledger criado |
-| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1–S3 confirmados; correção e testes ainda não executados |
+| F1 | Segurança (TLS, SSRF, cache, segredos) | **IN_PROGRESS** | S1 corrigido e testado (`b2deb30`, 152 passed); S2 (DNS) e S3 (redirects) abertos |
 | F2 | Benchmark 150 queries + rubrica + `dataset.lock.json` | NOT_STARTED | dataset atual tem 10 queries; falta congelamento e rubrica 0–3 |
 | F3 | Retrieval (pipeline comum, dedup, RRF/BM25, rerank, extrativo) | NOT_STARTED | há RRF/rerank herdados, sem gate V6 |
 | F4 | Resiliência (timeout, breaker, cache, falhas tipadas) | NOT_STARTED | há circuit breaker herdado, sem injeção de falha V6 |
@@ -175,6 +175,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
 - `EVIDENCE: varredura api_key|secret|bearer|authorization|sk-|token= -> único literal API_KEY (benchmark-report-external-11-targets-2026-12-04.json)`
 - `EVIDENCE: winner_claimable -> false; configured_success_count -> 209/330 (benchmark-baseline-v6.json:49)`
 - `EVIDENCE: ruff/pytest pós-correção -> 151 passed (docs/EXECUTION_STATE.md:120)`
+- `EVIDENCE: commit b2deb30 -> fix(reader): require explicit opt-in for unverified TLS; 152 passed; ruff All checks passed (tests/test_reader.py:172)`
+- `EVIDENCE: fetch_page("https://example.com") -> HTTP 200, tls_verified=True (src/searchlight/reader/fetcher.py:118)`
 
 ## 10. Riscos e bloqueios
 
@@ -183,8 +185,8 @@ Nenhum item MUST foi rebaixado nesta rodada.
    comparativa global continua inválida.
 2. **Metadados de plano e custo** — apenas Tavily, Exa e Perplexity têm custo; o rótulo de
    plano é `0`, rejeitado pelo gate. Custo/plano reais por consulta continuam ausentes.
-3. **Segurança** — S1–S3 confirmados no código; F1 deve corrigi-los antes de qualquer
-   release.
+3. **Segurança** — S1 corrigido em `b2deb30`; S2 (DNS) e S3 (redirects) seguem confirmados
+   no código; F1 deve fechá-los antes de qualquer release.
 4. **Sandbox do host** — o checkout fica fora do workspace de escrita do DSH; as operações
    de arquivo e Git desta rodada foram executadas pelo terminal autorizado do dispositivo.
    `git fetch --all` não grava `.git/FETCH_HEAD` sob o sandbox; use o terminal do dispositivo
@@ -192,10 +194,10 @@ Nenhum item MUST foi rebaixado nesta rodada.
 
 ## 11. Orçamento consumido nesta rodada
 
-- Commits funcionais: 2 (limite: 3 por fase / 12 por rodada).
-- Ciclos de correção: 1 de 3 em F0.
+- Commits funcionais: 4 (2 em F0, 2 em F1: código `b2deb30` + evidência); limite de 3 por fase respeitado.
+- Ciclos de correção: 1 de 3 em F0; 0 em F1.
 - Chamadas externas pagas: 0. Nenhuma credencial lida ou impressa.
-- Tempo de parede: ~60 min de 120.
+- Tempo de parede: não medido com relógio confiável nesta sessão; o limite foi aplicado por commits (4 de 12) e por fase (2 de 3 em F0, 2 de 3 em F1).
 
 ## 12. Comando exato de retomada
 
@@ -209,6 +211,7 @@ python -m ruff check src tests benchmarks
 python -m pytest -q
 ```
 
-Próxima ação: **F1** — corrigir S1 (TLS opt-in + marcação no resultado), S2 (resolver DNS e
-bloquear IP privado) e S3 (revalidar cada redirect), com testes adversariais, sem alterar
-`master`.
+Próxima ação: **F1** — fechar S2 (resolver DNS antes do fetch e recusar host que resolva para
+IP privado/loopback/link-local/metadata) e S3 (revalidar cada redirect antes de segui-lo),
+com testes adversariais que não usam rede real, sem alterar `master`. Só então F1 pode ser
+PASS; o gate exige zero P0/P1 no escopo.
