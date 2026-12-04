@@ -510,3 +510,12 @@ EVIDENCE: `gh run view 47325518069` → `success`; artifacts baixados e validado
 EVIDENCE: `tests/test_env_example.py` → 1 passed; `PYTHONPATH=src pytest -q` → 307 passed.
 
 - README atualizado com fluxo seguro para `.env.example`, allowlist de provedores pagos e configuração do SearXNG; nenhuma credencial adicionada.
+
+## 36. Diagnóstico da matriz externa autorizada — 🌗 — codex em 2026-12-04
+
+- A execução `47337664092` terminou com sucesso no modo diagnóstico (`require_comparable=false`), incluindo os jobs credential-free e externo.
+- Tavily, Exa e Perplexity responderam ao dataset completo com disponibilidade `1.0`, três repetições e custo completo.
+- `winner_claimable=false` porque os três planos configurados são o placeholder `0`; não há base honesta para declarar vencedor.
+- O relatório agora inclui `winner_blockers`, sem expor os valores configurados, e o README explica a interpretação.
+
+EVIDENCE: `gh run view 47337664092` → `success`; artifact externo → `winner_claimable=false`, `cost_complete=true`, `plan_status=placeholder` (`benchmarks/benchmark_compare.py`).

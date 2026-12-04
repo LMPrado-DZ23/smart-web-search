@@ -381,3 +381,14 @@ EVIDENCE: `PYTHONPATH=src pytest -q --basetemp=work/pytest-temp-final3` → 307 
 - README agora referencia o template seguro, explica que ele não é carregado automaticamente, documenta a allowlist de tráfego pago e o uso de SearXNG auto-hospedado.
 
 EVIDENCE: `rg -n "\.env.example|SEARCHLIGHT_LICENSED_PROVIDERS|SEARXNG_URL" README.md` → instruções presentes sem valores de credenciais.
+
+## V6.14 — matriz externa autorizada e diagnóstico de comparabilidade — 🌗, 2026-12-04
+
+- A matriz autorizada foi executada para Tavily, Exa e Perplexity, com dataset completo, K=5 e 3 repetições por consulta/provedor.
+- Execução remota `47337664092` concluiu o job credential-free e o job externo com sucesso quando `require_comparable=false`; os três provedores tiveram disponibilidade 1,0 e custo completo.
+- A reivindicação de vencedor permanece bloqueada corretamente porque os três metadados de plano no GitHub foram classificados como placeholder `0`; nenhum vencedor foi declarado.
+- `winner_blockers` foi adicionado ao relatório para diagnosticar cobertura, custos e plano sem serializar valores sensíveis; teste cobre o contrato.
+- Aceite desta fatia: relatório publicado, bloqueio explícito, nenhum segredo exposto. Fechamento 10/10 ainda depende de nomes reais de plano e nova execução com `require_comparable=true`.
+
+EVIDENCE: `gh run view 47337664092` → `success`; artifact `searchlight-external-benchmark-803fb0a...` → 3 provedores, disponibilidade `1.0`, `cost_complete=true`, `winner_claimable=false`, planos placeholder (`work/external-report-47337664092/benchmark-report-external.json`).
+EVIDENCE: `python -m pytest -q tests/test_comparison.py` → 23 passed; `python -m ruff check benchmarks/benchmark_compare.py tests/test_comparison.py` → All checks passed.

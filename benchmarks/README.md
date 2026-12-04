@@ -84,6 +84,9 @@ The adapters retain endpoint overrides for authorized compatible deployments.
   `0` is valid as a cost only when it is the actual price per query.
 - Domain judgments are a reproducible sample, not a claim of exhaustive web
   relevance.
+- When a winner cannot be claimed, `winner_blockers` reports provider-level
+  reasons such as incomplete coverage, incomplete cost metadata, or missing/
+  placeholder plan metadata without exposing configured values.
 - Results prove measured behavior for one run; they do not prove permanent
   superiority over a changing commercial service.
 

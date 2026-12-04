@@ -457,6 +457,7 @@ async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
     queries = [BenchmarkQuery("q", "en", "query", ("docs.python.org",))]
     report = await run_comparison(queries, 2)
     assert report["winner_claimable"] is False
+    assert report["winner_blockers"] == ["one: incomplete_cost_metadata", "one: missing_plan_metadata", "two: incomplete_cost_metadata", "two: missing_plan_metadata"]
 
     monkeypatch.setenv("BENCHMARK_COST_ONE_USD_PER_QUERY", "0.01")
     monkeypatch.setenv("BENCHMARK_COST_TWO_USD_PER_QUERY", "0.02")
@@ -464,4 +465,5 @@ async def test_winner_requires_explicit_plan_and_cost(monkeypatch):
     monkeypatch.setenv("BENCHMARK_PLAN_TWO", "test-plan-two")
     report = await run_comparison(queries, 2, repeats=3)
     assert report["winner_claimable"] is True
+    assert report["winner_blockers"] == []
     assert {item["provider"] for item in report["winner_candidates"]} == {"one", "two"}
