@@ -2,13 +2,15 @@
 
 Free, open-source web search MCP server for AI coding tools.
 
-Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and any MCP-compatible AI tool. Zero API keys required — install, add one line to your MCP config, and start searching.
+[![Reproducible benchmark](https://github.com/LMPrado-DZ23/smart-web-search/actions/workflows/benchmark.yml/badge.svg?branch=feat%2Fsearchlight-next)](https://github.com/LMPrado-DZ23/smart-web-search/actions/workflows/benchmark.yml?query=branch%3Afeat%2Fsearchlight-next)
+
+Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and any MCP-compatible AI tool. Native search works without API keys — install, add one line to your MCP config, and start searching.
 
 ## Features
 
-- **Zero cost** — Free search via native HTTP scraping (Bing, Baidu, Yandex, Brave, DuckDuckGo)
-- **Zero config** — Works out of the box with `auto` backend and language-aware routing
-- **7 search engines** with automatic failover and reachability probing
+- **Zero key required for native search** — Free public engines include Bing, Baidu, Yandex, Brave and DuckDuckGo
+- **Optional global federation** — Google CSE, operator-configured SearXNG and 16 licensed provider adapters
+- **Automatic failover** — Reachability probing, bounded concurrency, timeouts, pacing and circuit breakers
 - **9 MCP tools** — web search, structured search, page reading, deep research, onion search, onion reading, combined research, provider readiness, and configuration
 - **Quality Site Library** — Auto-enhances queries with authoritative sources (Anthropic, OpenAI, MCP docs, LangChain, etc.)
 - **Smart content extraction** — trafilatura → readability → BeautifulSoup fallback chain with quality scoring

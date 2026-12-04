@@ -481,6 +481,13 @@ EVIDENCE: `python benchmarks/access_performance.py` → p95 `1,226 ms`, dentro d
 
 EVIDENCE: `yaml.safe_load(.github/workflows/benchmark.yml)` → `yaml_ok`; fixture Docker → `searxng_ci_fixture=ok`.
 
+## 33. CI remoto após publicação — codex em 2026-12-04
+
+- Run `47324085335` executado no commit `22dfb13` concluiu com sucesso, incluindo SearXNG, Docker, SBOM, wheel, 307 testes e F6.
+- Artifact remoto confirmou ablação `intent P@5=0,7000`, MRR `0,9271`; acesso F6 p95 `0,2544 ms`, dentro do orçamento `191,44 ms`.
+
+EVIDENCE: `gh run view 47324085335` → `success`; artifacts baixados e validados localmente.
+
 ## 32. Template seguro de ambiente — codex em 2026-12-04
 
 - `.env.example` documenta todos os adaptadores e configurações opcionais sem valores de chaves.

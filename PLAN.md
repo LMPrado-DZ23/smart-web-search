@@ -292,6 +292,15 @@ F3c (V6.0): reduzir a perda residual do `filter` em consultas de documentação 
 medição no tuning/holdout. Chunks/`web_answer` estão self-verified; a meta P@5 ≥ 0,70 continua
 pendente. F3 permanece IN_PROGRESS e nenhuma superioridade global é declarada.
 
+## V6.0 — CI remoto após publicação — self-verified, 2026-12-04
+
+- Commit `22dfb13` foi publicado em `origin/feat/searchlight-next`.
+- Workflow `47324085335` concluiu com sucesso: lint, 307 testes, F6, fixture SearXNG, ablação, wheel/CLI, SBOM, Docker e baseline sem credenciais.
+- Artifact remoto confirmou `intent P@5=0,7000`, MRR `0,9271` em 16 consultas documentais; F6 remoto confirmou p95 `0,2544 ms` contra orçamento `191,44 ms`.
+- O dataset continua `relevance_status=provisional`; nenhum vencedor global foi declarado.
+
+EVIDENCE: `gh run view 47324085335` → `success`, `headSha=22dfb13`; artifact `ablation-production-searxng-ci.json` → `intent P@5=0,7000`, `MRR=0,9271`.
+
 ## V6.0 — catálogo documental global ampliado (self-verified, 2026-12-04)
 
 - `DOC_SITE_HINTS` agora cobre Python, NumPy, pandas, Go, Node.js, Rust, TypeScript, React, Docker, Kubernetes, Git, PostgreSQL, SQLite, Redis, OpenAPI, JSON Schema, RFC, WCAG, NIST e GDPR.
