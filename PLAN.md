@@ -392,3 +392,10 @@ EVIDENCE: `rg -n "\.env.example|SEARCHLIGHT_LICENSED_PROVIDERS|SEARXNG_URL" READ
 
 EVIDENCE: `gh run view 47337664092` → `success`; artifact `searchlight-external-benchmark-803fb0a...` → 3 provedores, disponibilidade `1.0`, `cost_complete=true`, `winner_claimable=false`, planos placeholder (`work/external-report-47337664092/benchmark-report-external.json`).
 EVIDENCE: `python -m pytest -q tests/test_comparison.py` → 23 passed; `python -m ruff check benchmarks/benchmark_compare.py tests/test_comparison.py` → All checks passed.
+
+## V6.15 — CI final do commit publicado — ✅ self-verified, 2026-12-04
+
+- Commit `29d449c` foi publicado em `feat/searchlight-next`.
+- Run `47338603873` concluiu com sucesso o job credential-free; a matriz externa foi `skipped` por ser restrita a `workflow_dispatch` com secrets autorizados.
+
+EVIDENCE: `gh run view 47338603873` → `verify-and-benchmark=success`, `external-authorized-matrix=skipped`.

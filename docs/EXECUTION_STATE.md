@@ -519,3 +519,10 @@ EVIDENCE: `tests/test_env_example.py` → 1 passed; `PYTHONPATH=src pytest -q` �
 - O relatório agora inclui `winner_blockers`, sem expor os valores configurados, e o README explica a interpretação.
 
 EVIDENCE: `gh run view 47337664092` → `success`; artifact externo → `winner_claimable=false`, `cost_complete=true`, `plan_status=placeholder` (`benchmarks/benchmark_compare.py`).
+
+## 37. CI final do diagnóstico — ✅ — codex em 2026-12-04
+
+- Commit `29d449c` está publicado em `feat/searchlight-next`.
+- Run `47338603873` passou no job credential-free; o job externo foi `skipped` conforme a política de execução manual autorizada.
+
+EVIDENCE: `gh run view 47338603873` → `verify-and-benchmark=success`, `external-authorized-matrix=skipped`.
