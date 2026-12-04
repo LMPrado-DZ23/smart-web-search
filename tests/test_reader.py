@@ -184,7 +184,7 @@ class TestSSLRetry:
         )
         verifies = []
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             verifies.append(verify)
             raise ssl.SSLCertVerificationError(0, "certificate verify failed")
 
@@ -211,7 +211,7 @@ class TestSSLRetry:
         )
         call_count = 0
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             nonlocal call_count
             call_count += 1
             if call_count == 1 and verify is not False:
@@ -243,7 +243,7 @@ class TestSSLRetry:
             module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
         )
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             raise httpx.ConnectError("DNS resolution failed")
 
         with patch("searchlight.reader.fetcher._do_fetch", side_effect=mock_do_fetch):
@@ -298,13 +298,67 @@ class TestSsrfAndRedirects:
             module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
         )
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             return self._page(url)
 
         monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
         page = await module.fetch_page("https://public.example")
 
         assert page.status_code == 200
+
+    def test_pinned_request_builds_ip_url_with_host_and_sni(self):
+        from searchlight.reader.fetcher import _pinned_request
+
+        target, host_header, sni = _pinned_request("https://example.com/a?b=1", "93.184.216.34")
+        assert target == "https://93.184.216.34/a?b=1"
+        assert host_header == "example.com"
+        assert sni == "example.com"
+
+        target6, host6, _ = _pinned_request("https://example.com:8443/a", "2606:4700::1")
+        assert target6 == "https://[2606:4700::1]:8443/a"
+        assert host6 == "example.com:8443"
+
+    @pytest.mark.asyncio
+    async def test_hostname_fetch_pins_validated_address(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        seen: dict[str, object] = {}
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            seen.update(kwargs)
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page("https://public.example")
+
+        assert seen.get("pin") == "93.184.216.34"
+        assert page.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_proxy_fetch_does_not_pin(self, monkeypatch):
+        from searchlight.reader import fetcher as module
+
+        monkeypatch.setattr(
+            module, "resolve_host_addresses", lambda host, port=None: ("93.184.216.34",)
+        )
+        seen: dict[str, object] = {}
+
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
+            seen.update(kwargs)
+            seen["proxy"] = proxy
+            return self._page(url)
+
+        monkeypatch.setattr(module, "_do_fetch", mock_do_fetch)
+        page = await module.fetch_page(
+            "https://public.example", proxy="socks5://127.0.0.1:9050"
+        )
+
+        assert seen.get("pin") is None
+        assert seen.get("proxy") == "socks5://127.0.0.1:9050"
+        assert page.resolved_ip == ""
 
     @pytest.mark.asyncio
     async def test_redirect_to_private_address_is_rejected(self, monkeypatch):
@@ -315,7 +369,7 @@ class TestSsrfAndRedirects:
         )
         calls: list[str] = []
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             calls.append(url)
             return self._page(url, status=302, location="http://169.254.169.254/latest/meta-data/")
 
@@ -338,7 +392,7 @@ class TestSsrfAndRedirects:
 
         monkeypatch.setattr(module, "resolve_host_addresses", resolver)
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             if url == "https://public.example":
                 return self._page(url, status=301, location="/next")
             return self._page(url)
@@ -361,7 +415,7 @@ class TestSsrfAndRedirects:
         )
         count = 0
 
-        async def mock_do_fetch(url, timeout, verify, proxy=None):
+        async def mock_do_fetch(url, timeout, verify, proxy=None, **kwargs):
             nonlocal count
             count += 1
             return self._page(url, status=302, location="/loop")

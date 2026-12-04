@@ -45,6 +45,7 @@ class FetchedPage:
     elapsed_ms: int = 0
     tls_verified: bool = True
     location: str = ""
+    resolved_ip: str = ""
 
     @property
     def is_success(self) -> bool:
@@ -149,12 +150,17 @@ def _is_blocked_address(value: str) -> bool:
     )
 
 
-async def _validate_target(url: str, *, allow_onion: bool) -> None:
-    """Reject targets that are not public HTTP(S), resolving hostnames first."""
+async def _validate_target(url: str, *, allow_onion: bool) -> str | None:
+    """Reject non-public targets and return the validated address to pin.
+
+    Returns ``None`` when no pinning is possible or needed (`.onion` targets and
+    IP literals); otherwise returns the first validated address so the caller can
+    connect to exactly the address that was checked.
+    """
     if not is_safe_public_url(url, allow_onion=allow_onion):
         raise ValueError("Refusing non-public or non-HTTP(S) URL")
     if is_onion_url(url):
-        return
+        return None
     parsed = urlparse(url)
     host = (parsed.hostname or "").rstrip(".")
     try:
@@ -162,12 +168,13 @@ async def _validate_target(url: str, *, allow_onion: bool) -> None:
     except ValueError:
         pass
     else:
-        return  # IP literal already checked by is_safe_public_url
+        return None  # IP literal already checked by is_safe_public_url
     addresses = await asyncio.to_thread(resolve_host_addresses, host, parsed.port)
     if not addresses:
         raise ValueError(f"Refusing unresolved host: {host}")
     if any(_is_blocked_address(address) for address in addresses):
         raise ValueError(f"Refusing host that resolves to a non-public address: {host}")
+    return addresses[0]
 
 
 ALLOW_INSECURE_TLS_ENV = "SEARCHLIGHT_ALLOW_INSECURE_TLS"
@@ -187,11 +194,28 @@ def _host_label(url: str) -> str:
     return urlparse(url).hostname or "<unknown>"
 
 
+def _pinned_request(url: str, pin: str) -> tuple[str, str, str]:
+    """Return (URL using the validated IP, Host header, TLS SNI hostname)."""
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    port = parsed.port
+    default_port = 443 if parsed.scheme == "https" else 80
+    netloc = f"[{pin}]" if ":" in pin else pin
+    if port and port != default_port:
+        netloc = f"{netloc}:{port}"
+        host_header = f"{host}:{port}"
+    else:
+        host_header = host
+    return parsed._replace(netloc=netloc).geturl(), host_header, host
+
+
 async def _retry_without_verification(
     url: str,
     timeout: float,
     proxy: str | None,
     cause: BaseException,
+    *,
+    pin: str | None = None,
 ) -> FetchedPage:
     host = _host_label(url)
     if not insecure_tls_allowed():
@@ -207,7 +231,7 @@ async def _retry_without_verification(
         host,
         ALLOW_INSECURE_TLS_ENV,
     )
-    page = await _do_fetch(url, timeout, verify=False, proxy=proxy)
+    page = await _do_fetch(url, timeout, verify=False, proxy=proxy, pin=pin)
     page.tls_verified = False
     return page
 
@@ -217,16 +241,17 @@ async def _fetch_once(
     timeout: float,
     *,
     proxy: str | None,
+    pin: str | None = None,
 ) -> FetchedPage:
     """Perform a single request, applying the documented TLS fallback policy."""
     try:
-        return await _do_fetch(url, timeout, verify=certifi.where(), proxy=proxy)
+        return await _do_fetch(url, timeout, verify=certifi.where(), proxy=proxy, pin=pin)
     except (ssl.SSLCertVerificationError, ssl.SSLError) as exc:
-        return await _retry_without_verification(url, timeout, proxy, exc)
+        return await _retry_without_verification(url, timeout, proxy, exc, pin=pin)
     except httpx.ConnectError as exc:
         if not _is_ssl_error(exc):
             raise
-        return await _retry_without_verification(url, timeout, proxy, exc)
+        return await _retry_without_verification(url, timeout, proxy, exc, pin=pin)
 
 
 async def fetch_page(
@@ -249,16 +274,36 @@ async def fetch_page(
     for _ in range(MAX_REDIRECTS + 1):
         if is_onion_url(current) and not proxy:
             raise ValueError("Onion URLs require an explicit Tor proxy")
-        await _validate_target(current, allow_onion=allow_onion)
-        page = await _fetch_once(current, timeout, proxy=proxy)
+        pin = await _validate_target(current, allow_onion=allow_onion)
+        # A proxy resolves the destination itself, so an IP pin cannot apply.
+        page = await _fetch_once(current, timeout, proxy=proxy, pin=None if proxy else pin)
         if page.status_code not in REDIRECT_STATUSES or not page.location:
             return page
         current = urljoin(current, page.location)
     raise httpx.TooManyRedirects(f"Exceeded {MAX_REDIRECTS} redirects")
 
 
-async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) -> FetchedPage:
-    """Internal fetch with configurable SSL verification."""
+async def _do_fetch(
+    url: str,
+    timeout: float,
+    verify,
+    proxy: str | None = None,
+    *,
+    pin: str | None = None,
+) -> FetchedPage:
+    """Internal single request, optionally pinned to a validated IP address.
+
+    When ``pin`` is set the connection targets that IP while the ``Host`` header
+    and TLS ``sni_hostname`` keep the original hostname, so certificate and
+    virtual-host checks still apply to the name the operator asked for.
+    """
+    target = url
+    request_headers: dict[str, str] | None = None
+    extensions: dict[str, str] | None = None
+    if pin and not proxy:
+        target, host_header, sni_hostname = _pinned_request(url, pin)
+        request_headers = {"Host": host_header}
+        extensions = {"sni_hostname": sni_hostname}
     start = time.monotonic()
     async with httpx.AsyncClient(
         follow_redirects=False,
@@ -267,20 +312,21 @@ async def _do_fetch(url: str, timeout: float, verify, proxy: str | None = None) 
         headers=FETCH_HEADERS,
         proxy=proxy,
     ) as client:
-        response = await client.get(url)
+        response = await client.get(target, headers=request_headers, extensions=extensions)
     elapsed = int((time.monotonic() - start) * 1000)
 
     content_type = response.headers.get("content-type", "text/html")
     encoding = response.encoding or "utf-8"
 
     return FetchedPage(
-        url=str(response.url),
+        url=url,
         status_code=response.status_code,
         content_type=content_type,
         html=response.text,
         encoding=encoding,
         elapsed_ms=elapsed,
         location=response.headers.get("location", ""),
+        resolved_ip=pin or "",
     )
 
 
