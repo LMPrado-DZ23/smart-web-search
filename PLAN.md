@@ -60,6 +60,7 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 - Workflow `47228771610` → baseline e matriz externa concluídos com sucesso; Tavily, Exa e Perplexity tiveram 30/30 respostas `ok` cada.
 - O relatório r3 preserva custo `0` e plano `0` como provenance, mas o novo gate rejeita `0` como nome de plano; a prova ainda não é uma alegação global.
 - Workflow diagnóstico `47230192890` → 11 alvos, 10 consultas, K=5, 3 repetições; Tavily, Exa, Kagi, Perplexity e Serper responderam 30/30; Brave teve 14/30 por rate limit; Firecrawl 10/30 por rate limit; SearXNG teve 30 erros de JSON; Open-WebSearch, Agent Search e Jiro ficaram `not_configured`.
+- Workflow com pacing `47231358228` → 11 alvos, 10 consultas, K=5, 3 repetições e 1 segundo entre requisições; Brave melhorou para 30/30 `ok`, mas com zero resultados normalizados; Firecrawl permaneceu 10/30 por rate limit; SearXNG permaneceu com 30 erros; Kagi 30/30 HTTP com zero resultados; os três alvos experimentais permaneceram `not_configured`. F8 continua 🌗.
 - `SEARCHLIGHT_BENCHMARK_PROVIDERS=searchlight python benchmarks/benchmark_compare.py --limit 1 --max-results 2 --repeats 2` → duas linhas de repetição registradas, disponibilidade 1,0, média 3.968,5 ms e desvio-padrão 718,5 ms.
 - `PYTHONPATH=src python benchmarks/benchmark_compare.py --dry-run` → configuração auditada sem chamadas de rede e sem exibir valores de credenciais.
 - Smoke externo autorizado parcial (Tavily, Exa e Perplexity; 2/10 consultas, K=3, uma repetição) → cada provedor teve 2/2 casos `ok`; Exa e Perplexity obtiveram NDCG/precision/recall/coverage 1,0 nessa amostra, Tavily NDCG 0,3155, precision 0,3333, recall/coverage 0,5; latência média 2.335 ms, 2.546 ms e 992,5 ms, respectivamente. A amostra não é elegível para declarar vencedor global; nenhum custo foi registrado.
@@ -75,4 +76,4 @@ Evoluir o Searchlight para pesquisa global multilíngue em web aberta, deep web 
 
 ## Next action
 
-Próxima fatia: executar a matriz externa dos 11 alvos nomeados somente com contratos, chaves/planos autorizados e mesma política de região, frescor, timeout e custo; até lá, nenhuma superioridade global é declarada.
+Próxima fatia: corrigir os contratos/parsers de Brave e Kagi, obter uma instância SearXNG JSON autorizada, documentar os contratos oficiais de Open-WebSearch/Agent Search/Jiro, tratar o rate limit do Firecrawl e preencher planos/custos reais; até lá, nenhuma superioridade global é declarada.
