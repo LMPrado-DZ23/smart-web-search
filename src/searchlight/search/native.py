@@ -54,7 +54,7 @@ class NativeBackend(SearchBackend):
     AVAILABLE_BACKENDS = [
         "auto", "bing", "bing_cn", "baidu", "yandex", "brave", "duckduckgo",
         "google_cse", "searxng",
-        "tavily", "exa", "serper", "brave_api", "jina", "linkup", "kagi", "firecrawl", "perplexity",
+        "tavily", "exa", "serper", "serpapi", "brave_api", "jina", "linkup", "kagi", "firecrawl", "perplexity",
         "parallel", "langsearch", "tinyfish", "keenable", "open-websearch", "agent-search", "jiro",
     ]
     SINGLE_ENGINE_TIMEOUT = 5   # seconds per engine
@@ -314,6 +314,7 @@ class NativeBackend(SearchBackend):
                 "tavily": ("tavily", self._search_tavily),
                 "exa": ("exa", self._search_exa),
                 "serper": ("serper", self._search_serper),
+                "serpapi": ("serpapi", self._search_serpapi),
                 "brave_api": ("brave_api", self._search_brave_api),
                 "jina": ("jina", self._search_jina),
                 "linkup": ("linkup", self._search_linkup),
@@ -337,6 +338,7 @@ class NativeBackend(SearchBackend):
             ("tavily", self._search_tavily),
             ("exa", self._search_exa),
             ("serper", self._search_serper),
+            ("serpapi", self._search_serpapi),
             ("brave_api", self._search_brave_api),
             ("jina", self._search_jina),
             ("linkup", self._search_linkup),
@@ -375,7 +377,7 @@ class NativeBackend(SearchBackend):
             and (name != "searxng" or self._searxng_endpoint())
             and (
                 name not in {
-                    "tavily", "exa", "serper", "brave_api", "jina", "linkup", "kagi",
+                    "tavily", "exa", "serper", "serpapi", "brave_api", "jina", "linkup", "kagi",
                     "firecrawl", "perplexity", "parallel", "langsearch", "tinyfish",
                     "keenable", "open-websearch", "agent-search", "jiro",
                 }
@@ -701,6 +703,11 @@ class NativeBackend(SearchBackend):
     async def _search_serper(self, query, max_results) -> list[dict]:
         return await self._providers.search(
             "serper", query, max_results, time_range=_ACTIVE_TIME_RANGE.get()
+        )
+
+    async def _search_serpapi(self, query, max_results) -> list[dict]:
+        return await self._providers.search(
+            "serpapi", query, max_results, time_range=_ACTIVE_TIME_RANGE.get()
         )
 
     async def _search_brave_api(self, query, max_results) -> list[dict]:

@@ -488,6 +488,13 @@ EVIDENCE: `yaml.safe_load(.github/workflows/benchmark.yml)` → `yaml_ok`; fixtu
 
 EVIDENCE: `gh run view 47324085335` → `success`; artifacts baixados e validados localmente.
 
+## 34. Adaptador runtime SerpApi — codex em 2026-12-04
+
+- SerpApi foi adicionado ao runtime, ao status de provedores, à allowlist e ao template de ambiente; auto mode continua exigindo opt-in explícito.
+- Teste hermético cobre payload oficial, recência e normalização; suíte → 308 passed, 1 warning opcional.
+
+EVIDENCE: `tests/test_providers.py` → SerpApi `organic_results` normalizado; `pytest -q` → 308 passed.
+
 ## 32. Template seguro de ambiente — codex em 2026-12-04
 
 - `.env.example` documenta todos os adaptadores e configurações opcionais sem valores de chaves.

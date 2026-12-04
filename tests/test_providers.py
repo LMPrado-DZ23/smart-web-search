@@ -59,6 +59,19 @@ async def test_serper_and_brave_are_optional(monkeypatch):
         await ProviderBackend(FakeClient({})).search("serper", "query", 2)
 
 
+@pytest.mark.asyncio
+async def test_serpapi_adapter_normalizes_google_results_and_time_range(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
+    client = FakeClient({"organic_results": [{"title": "S", "link": "https://serp.example", "snippet": "S"}]})
+    results = await ProviderBackend(client).search("serpapi", "query", 3, time_range="week")
+    assert results == [{"title": "S", "url": "https://serp.example", "snippet": "S"}]
+    method, url, kwargs = client.calls[0]
+    assert method == "GET"
+    assert url == "https://serpapi.com/search.json"
+    assert kwargs["params"]["tbs"] == "qdr:w"
+    assert "test-key" not in repr(results)
+
+
 def test_billable_providers_require_explicit_auto_allowlist(monkeypatch):
     from searchlight.search.native import NativeBackend
 

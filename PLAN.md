@@ -301,6 +301,15 @@ pendente. F3 permanece IN_PROGRESS e nenhuma superioridade global é declarada.
 
 EVIDENCE: `gh run view 47324085335` → `success`, `headSha=22dfb13`; artifact `ablation-production-searxng-ci.json` → `intent P@5=0,7000`, `MRR=0,9271`.
 
+## V6.0 — adaptador runtime SerpApi — self-verified, 2026-12-04
+
+- SerpApi foi promovida da comparação para o runtime: `SERPAPI_API_KEY`, endpoint oficial configurável, filtro de recência e normalização de `organic_results`.
+- O backend `serpapi` está disponível para seleção explícita e auto-federação somente quando a chave e `SEARCHLIGHT_LICENSED_PROVIDERS=serpapi` estão presentes.
+- `.env.example`, `licensed_provider_status` e README documentam o 17º adaptador licenciado.
+- Suíte completa após a promoção → 308 passed, 1 warning opcional; Ruff/diff-check verdes.
+
+EVIDENCE: `tests/test_providers.py` → adaptador SerpApi normaliza resultado e `qdr:w`; `PYTHONPATH=src pytest -q` → 308 passed.
+
 ## V6.0 — catálogo documental global ampliado (self-verified, 2026-12-04)
 
 - `DOC_SITE_HINTS` agora cobre Python, NumPy, pandas, Go, Node.js, Rust, TypeScript, React, Docker, Kubernetes, Git, PostgreSQL, SQLite, Redis, OpenAPI, JSON Schema, RFC, WCAG, NIST e GDPR.

@@ -17,6 +17,7 @@ PROVIDER_ENV = {
     "tavily": "TAVILY_API_KEY",
     "exa": "EXA_API_KEY",
     "serper": "SERPER_API_KEY",
+    "serpapi": "SERPAPI_API_KEY",
     "brave_api": "BRAVE_SEARCH_API_KEY",
     "jina": "JINA_API_KEY",
     "linkup": "LINKUP_API_KEY",
@@ -73,6 +74,8 @@ class ProviderBackend:
             return await self._exa(query, max_results)
         if provider == "serper":
             return await self._serper(query, max_results, time_range)
+        if provider == "serpapi":
+            return await self._serpapi(query, max_results, time_range)
         if provider == "brave_api":
             return await self._brave(query, max_results, language, time_range)
         if provider == "parallel":
@@ -151,6 +154,26 @@ class ProviderBackend:
         return [
             {"title": item.get("title", ""), "url": item.get("link", ""), "snippet": item.get("snippet", "")}
             for item in response.json().get("organic", [])[:max_results]
+            if isinstance(item, dict) and item.get("link")
+        ]
+
+    async def _serpapi(self, query, max_results, time_range):
+        params: dict[str, Any] = {
+            "engine": "google",
+            "q": query,
+            "api_key": os.environ["SERPAPI_API_KEY"],
+            "num": min(max_results, 100),
+        }
+        if time_range:
+            params["tbs"] = {"day": "qdr:d", "week": "qdr:w", "month": "qdr:m", "year": "qdr:y"}[time_range]
+        response = await self._request(
+            "GET",
+            os.getenv("SERPAPI_SEARCH_ENDPOINT") or "https://serpapi.com/search.json",
+            params=params,
+        )
+        return [
+            {"title": item.get("title", ""), "url": item.get("link", ""), "snippet": item.get("snippet", "")}
+            for item in response.json().get("organic_results", [])[:max_results]
             if isinstance(item, dict) and item.get("link")
         ]
 

@@ -9,7 +9,7 @@ Works with **Claude Code**, **Cursor**, **Windsurf**, **VS Code Copilot**, and a
 ## Features
 
 - **Zero key required for native search** — Free public engines include Bing, Baidu, Yandex, Brave and DuckDuckGo
-- **Optional global federation** — Google CSE, operator-configured SearXNG and 16 licensed provider adapters
+- **Optional global federation** — Google CSE, operator-configured SearXNG and 17 licensed provider adapters
 - **Automatic failover** — Reachability probing, bounded concurrency, timeouts, pacing and circuit breakers
 - **9 MCP tools** — web search, structured search, page reading, deep research, onion search, onion reading, combined research, provider readiness, and configuration
 - **Quality Site Library** — Auto-enhances queries with authoritative sources (Anthropic, OpenAI, MCP docs, LangChain, etc.)
@@ -336,10 +336,10 @@ Select it explicitly with `SEARCHLIGHT_BACKEND=searxng` or include it in
 `auto` by setting `SEARXNG_URL`.
 
 Licensed API providers are also available as opt-in runtime backends:
-`tavily`, `exa`, `serper`, `brave_api`, `jina`, `linkup`, `kagi`, `firecrawl`,
+`tavily`, `exa`, `serper`, `serpapi`, `brave_api`, `jina`, `linkup`, `kagi`, `firecrawl`,
 and `perplexity`. They read only their documented environment keys. To include
 configured providers in `auto`, explicitly set, for example,
-`SEARCHLIGHT_LICENSED_PROVIDERS=tavily,exa,serper,brave_api,jina,linkup,kagi,firecrawl,perplexity`;
+`SEARCHLIGHT_LICENSED_PROVIDERS=tavily,exa,serper,serpapi,brave_api,jina,linkup,kagi,firecrawl,perplexity`;
 a key by itself never enables billable traffic. An explicit backend selection
 can be used for one provider, subject to its key being present.
 
@@ -712,6 +712,7 @@ portais oficiais e planos autorizados:
 | Busca premium e privacidade | [Kagi API](https://help.kagi.com/kagi/api/api.html) | `KAGI_API_KEY` |
 | Respostas de pesquisa com citações | [Perplexity API](https://docs.perplexity.ai/api-reference/chat-completions) | `PERPLEXITY_API_KEY` |
 | SERP estruturada | [Serper API](https://serper.dev/) | `SERPER_API_KEY` |
+| SERP estruturada | [SerpApi](https://serpapi.com/) | `SERPAPI_API_KEY` |
 | Busca Google Programmable Search | [Custom Search JSON API](https://developers.google.com/custom-search/v1/overview) | `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX` |
 | Busca com texto completo dentro de cota gratuita | [LangSearch](https://langsearch.com/pricing) | `LANGSEARCH_API_KEY` + endpoint |
 | Busca/fetch para agentes dentro da cota gratuita | [TinyFish](https://www.tinyfish.chat/pricing) | `TINYFISH_API_KEY` + endpoint |
