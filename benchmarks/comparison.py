@@ -204,11 +204,12 @@ class BraveAdapter(HttpAdapter):
             extracted = 0
             if not data:
                 context_endpoint = os.getenv(self.context_endpoint_env) or "https://api.search.brave.com/res/v1/llm/context"
-                context_response = await client.get(
-                    context_endpoint,
-                    params={"q": query},
-                    headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
-                )
+                async with httpx.AsyncClient(timeout=60) as context_client:
+                    context_response = await context_client.get(
+                        context_endpoint,
+                        params={"q": query},
+                        headers={"X-Subscription-Token": os.environ[self.env_key], "Accept": "application/json"},
+                    )
                 context_response.raise_for_status()
                 context_payload = context_response.json()
                 data = (context_payload.get("grounding", {}).get("generic", []) if isinstance(context_payload, dict) else [])
